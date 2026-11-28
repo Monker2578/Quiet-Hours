@@ -1,0 +1,29 @@
+{
+  "sections": [
+    {
+      "id": "dorm",
+      "label": "Dorm",
+      "adjacent": ["north-hallway"]
+    },
+    {
+      "id": "north-hallway",
+      "label": "North Hallway",
+      "adjacent": ["dorm", "south-hallway"]
+    },
+    {
+      "id": "south-hallway",
+      "label": "South Hallway",
+      "adjacent": ["north-hallway", "kitchen", "common-room"]
+    },
+    {
+      "id": "kitchen",
+      "label": "Kitchen",
+      "adjacent": ["south-hallway"]
+    },
+    {
+      "id": "common-room",
+      "label": "Common Room",
+      "adjacent": ["south-hallway"]
+    }
+  ]
+}

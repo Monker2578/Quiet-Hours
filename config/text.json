@@ -1,0 +1,26 @@
+{
+  "lines": {
+    "characterExamples": [
+      "I feel tired",
+      "I feel exhausted"
+    ]
+  },
+  "endings": {
+    "hospital": {
+      "bed": "You faintly remember the sheets pulling you down, and then nothing.",
+      "reaper": "You faintly remember the hallway going silent, and then nothing.",
+      "knocker": "You faintly remember the knocking, and then nothing.",
+      "stalker": "You faintly remember the kitchen light flickering, and then nothing.",
+      "question": null
+    },
+    "finish": null
+  },
+  "characters": {
+    "player": {
+      "quotaLines": [
+        "I feel tired",
+        "I feel exhausted"
+      ]
+    }
+  }
+}
