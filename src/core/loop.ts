@@ -32,6 +32,19 @@ export interface GameLoop {
 const DEFAULT_FIXED_STEP_SECONDS = 1 / 60;
 const DEFAULT_MAX_FRAME_DELTA_SECONDS = 0.25;
 
+/**
+ * Event order within one simulation step:
+ *   1. clock.tick() advances in-game time.
+ *   2. Hour and midnight listeners run for boundaries crossed in that step.
+ *   3. Tick listeners run with the step's delta.
+ *
+ * So a boundary listener sees state from before this step's tick handlers.
+ * Systems that read on the hour (e.g. the reaper in Milestone 6) rely on this.
+ * Changing the order is a semantic change: update this comment and their tests.
+ *
+ * A throwing handler is logged and skipped. It never stops the loop, so one
+ * broken system cannot freeze the game.
+ */
 export function createGameLoop(clock: GameClock, options: GameLoopOptions = {}): GameLoop {
   const fixedStepSeconds = options.fixedStepSeconds ?? DEFAULT_FIXED_STEP_SECONDS;
   const maxFrameDeltaSeconds = options.maxFrameDeltaSeconds ?? DEFAULT_MAX_FRAME_DELTA_SECONDS;
@@ -56,22 +69,35 @@ export function createGameLoop(clock: GameClock, options: GameLoopOptions = {}):
   let lastTimestampMs: number | null = null;
   let accumulatorSeconds = 0;
 
+  /** Runs one callback; a throw is logged and swallowed so the loop keeps going. */
+  function guard(label: string, fn: () => void): void {
+    try {
+      fn();
+    } catch (err) {
+      console.error(`[loop] ${label} threw; continuing.`, err);
+    }
+  }
+
   function stepSimulation(dt: number): void {
-    const events = clock.tick(dt);
+    let events: ReturnType<GameClock['tick']> = [];
+    guard('clock.tick', () => {
+      events = clock.tick(dt);
+    });
+
     for (const event of events) {
       if (event.type === 'hour') {
         for (const handler of hourHandlers) {
-          handler(event);
+          guard('hour handler', () => handler(event));
         }
       } else if (event.type === 'midnight') {
         for (const handler of midnightHandlers) {
-          handler(event);
+          guard('midnight handler', () => handler(event));
         }
       }
     }
 
     for (const handler of tickHandlers) {
-      handler(dt);
+      guard('tick handler', () => handler(dt));
     }
   }
 
@@ -99,7 +125,7 @@ export function createGameLoop(clock: GameClock, options: GameLoopOptions = {}):
 
     const alpha = paused ? 0 : accumulatorSeconds / fixedStepSeconds;
     for (const handler of renderHandlers) {
-      handler(alpha);
+      guard('render handler', () => handler(alpha));
     }
 
     rafId = requestAnimationFrame(frame);
