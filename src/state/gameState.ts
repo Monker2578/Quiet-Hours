@@ -1,4 +1,6 @@
 import { config as defaultConfig, type GameConfig, type GameMode } from '../core/config';
+import type { SuiteDoorState, WindowState } from '../core/events';
+import type { SectionId } from '../world/map';
 import { createNightState, type NightState } from './nightState';
 
 export type NightNumber = 1 | 2 | 3 | 4 | 5;
@@ -10,6 +12,38 @@ export interface PlayerInventory {
   bigBottle: number;
 }
 
+export interface PlayerTransitionState {
+  from: SectionId;
+  to: SectionId;
+  remainingRealSeconds: number;
+  totalRealSeconds: number;
+}
+
+export interface PlayerState {
+  location: SectionId;
+  crouching: boolean;
+  running: boolean;
+  transition: PlayerTransitionState | null;
+}
+
+export type RoommateRole = 'roamer' | 'sleeper';
+export type RoommateActivityState = 'awake' | 'asleep';
+
+export interface RoommateState {
+  id: string;
+  label: string;
+  role: RoommateRole;
+  location: SectionId;
+  state: RoommateActivityState;
+  pendingExitTo: SectionId | null;
+  exitCueRemainingRealSeconds: number;
+}
+
+export interface WindowsState {
+  dorm: WindowState;
+  commonRoom: WindowState;
+}
+
 export interface GameState {
   mode: GameMode;
   night: NightNumber;
@@ -18,7 +52,60 @@ export interface GameState {
   inventory: PlayerInventory;
   screamsLeft: number;
   raRefusals: number;
+  player: PlayerState;
+  roommates: RoommateState[];
+  suiteDoor: SuiteDoorState;
+  windows: WindowsState;
+  lights: boolean;
   nightState: NightState;
+}
+
+function createInitialRoommates(mode: GameMode): RoommateState[] {
+  if (mode === 'single') {
+    return [];
+  }
+
+  const roamer: RoommateState = {
+    id: 'roommate-1',
+    label: 'Suitemate',
+    role: 'roamer',
+    location: 'suite',
+    state: 'awake',
+    pendingExitTo: null,
+    exitCueRemainingRealSeconds: 0,
+  };
+
+  if (mode === 'double') {
+    return [roamer];
+  }
+
+  const sleeper: RoommateState = {
+    id: 'roommate-2',
+    label: 'Common Roommate',
+    role: 'sleeper',
+    location: 'common-room',
+    state: 'awake',
+    pendingExitTo: null,
+    exitCueRemainingRealSeconds: 0,
+  };
+
+  return [roamer, sleeper];
+}
+
+function createInitialPlayer(cfg: GameConfig): PlayerState {
+  return {
+    location: cfg.tuning.player.startSection as SectionId,
+    crouching: false,
+    running: false,
+    transition: null,
+  };
+}
+
+function createInitialWindows(cfg: GameConfig): WindowsState {
+  return {
+    dorm: cfg.tuning.windows.defaultDormWindowState,
+    commonRoom: cfg.tuning.windows.defaultCommonRoomWindowState,
+  };
 }
 
 export function createGameState(
@@ -38,13 +125,18 @@ export function createGameState(
     },
     screamsLeft: cfg.tuning.screams.totalBudget,
     raRefusals: 0,
+    player: createInitialPlayer(cfg),
+    roommates: createInitialRoommates(mode),
+    suiteDoor: cfg.tuning.doors.defaultSuiteDoorState,
+    windows: createInitialWindows(cfg),
+    lights: false,
     nightState: createNightState(cfg),
   };
 }
 
 /**
  * Transitions to the specified night and resets per-night values.
- * This is the sole place sanity resets to sleepResetValue (100).
+ * This is the sole place sanity and lightsOnRealSecondsLeft reset to full.
  * Persistent values (credits, ramenEaten, inventory, screamsLeft, raRefusals) are preserved.
  */
 export function startNight(
@@ -53,6 +145,11 @@ export function startNight(
   cfg: GameConfig = defaultConfig
 ): GameState {
   state.night = night;
+  state.player = createInitialPlayer(cfg);
+  state.roommates = createInitialRoommates(state.mode);
+  state.suiteDoor = cfg.tuning.doors.defaultSuiteDoorState;
+  state.windows = createInitialWindows(cfg);
+  state.lights = false;
   state.nightState = createNightState(cfg);
   return state;
 }

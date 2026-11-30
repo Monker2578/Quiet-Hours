@@ -20,6 +20,7 @@ export interface NightState {
   drainAccumulator: number;
   belowLowThresholdLatched: boolean;
   zeroThresholdLatched: boolean;
+  lightsOnRealSecondsLeft: number;
   // TODO(refine): Design spec does not specify whether leftover bottle water survives between nights; stored per-night so bottles empty when a night ends.
   waterLevel: {
     small: number;
@@ -36,6 +37,7 @@ export function createNightState(cfg: GameConfig = defaultConfig): NightState {
     drainAccumulator: 0,
     belowLowThresholdLatched: initialSanity < cfg.tuning.sanity.thresholds.low,
     zeroThresholdLatched: initialSanity <= cfg.tuning.sanity.thresholds.zero,
+    lightsOnRealSecondsLeft: cfg.tuning.lights.budgetRealSecondsPerNight,
     waterLevel: {
       small: 0,
       big: 0,

@@ -1,85 +1,80 @@
 import type { GameClock } from '../core/clock';
 import { config as defaultConfig, type GameConfig } from '../core/config';
-import { gameEvents, type EventBus } from '../core/events';
 import type { GameState } from '../state/gameState';
+import { buildSectionGraph } from '../world/map';
 
 export interface HudView {
   render(): void;
   destroy(): void;
 }
 
-function formatClockTime(hour24: number, minute: number): string {
+function formatClock(hour24: number, minute: number): string {
   const period = hour24 >= 12 ? 'PM' : 'AM';
   const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
-  const paddedMinute = String(minute).padStart(2, '0');
-  return `${hour12}:${paddedMinute} ${period}`;
+  return `${hour12}:${String(minute).padStart(2, '0')} ${period}`;
 }
 
 export function mountHud(
-  container: HTMLElement,
-  state: GameState,
+  host: HTMLElement,
+  state: Readonly<GameState>,
   clock: GameClock,
-  cfg: GameConfig = defaultConfig,
-  bus: EventBus = gameEvents
+  cfg: GameConfig = defaultConfig
 ): HudView {
-  const bar = document.createElement('header');
+  const graph = buildSectionGraph(cfg);
+
+  const bar = document.createElement('div');
   bar.id = 'game-hud';
-  bar.style.border = '1px solid #555';
-  bar.style.padding = '0.75rem 1rem';
-  bar.style.marginBottom = '1rem';
   bar.style.display = 'flex';
   bar.style.flexWrap = 'wrap';
-  bar.style.alignItems = 'center';
-  bar.style.gap = '1.25rem';
+  bar.style.gap = '1rem';
+  bar.style.padding = '0.75rem';
+  bar.style.border = '1px solid #444';
+  bar.style.marginBottom = '0.75rem';
+  bar.style.fontFamily = 'monospace';
 
-  const sanityWrap = document.createElement('div');
-  const sanityLabel = document.createElement('span');
-  sanityLabel.id = 'hud-sanity-text';
+  const sectionEl = document.createElement('span');
+  sectionEl.id = 'hud-section';
 
-  const sanityMeter = document.createElement('progress');
-  sanityMeter.id = 'hud-sanity-bar';
-  sanityMeter.max = cfg.tuning.sanity.max;
-  sanityMeter.style.marginLeft = '0.5rem';
-  sanityWrap.append(sanityLabel, sanityMeter);
+  const lightsEl = document.createElement('span');
+  lightsEl.id = 'hud-lights';
 
-  const timeLabel = document.createElement('span');
-  timeLabel.id = 'hud-time';
+  const timeEl = document.createElement('span');
+  timeEl.id = 'hud-time';
 
-  const creditsLabel = document.createElement('span');
-  creditsLabel.id = 'hud-credits';
+  const nightEl = document.createElement('span');
+  nightEl.id = 'hud-night';
 
-  const nightLabel = document.createElement('span');
-  nightLabel.id = 'hud-night';
+  const sanityEl = document.createElement('span');
+  sanityEl.id = 'hud-sanity';
 
-  const screamsLabel = document.createElement('span');
-  screamsLabel.id = 'hud-screams';
+  const creditsEl = document.createElement('span');
+  creditsEl.id = 'hud-credits';
 
-  bar.append(sanityWrap, timeLabel, creditsLabel, nightLabel, screamsLabel);
-  container.appendChild(bar);
+  bar.append(sectionEl, lightsEl, timeEl, nightEl, sanityEl, creditsEl);
+  host.appendChild(bar);
 
   const render = (): void => {
-    const sanity = state.nightState.sanity;
-    sanityLabel.textContent = `Sanity: ${sanity}/${cfg.tuning.sanity.max}`;
-    sanityMeter.value = sanity;
+    const sectionLabel = graph.hasSection(state.player.location)
+      ? graph.getSection(state.player.location).label
+      : state.player.location;
+    const lightsSeconds = Math.ceil(state.nightState.lightsOnRealSecondsLeft);
+    const transitNote = state.player.transition
+      ? ` -> ${graph.getSection(state.player.transition.to).label}`
+      : '';
 
-    const hour = clock.getCurrentHour();
-    const minute = clock.getCurrentMinuteOfHour();
-    timeLabel.textContent = `Time: ${formatClockTime(hour, minute)} (Night ${state.night})`;
-    creditsLabel.textContent = `Credits: ${state.credits}`;
-    nightLabel.textContent = `Mode: ${state.mode}`;
-    screamsLabel.textContent = `Screams: ${state.screamsLeft}`;
+    sectionEl.textContent = `Room: ${sectionLabel}${transitNote}`;
+    lightsEl.textContent = `Lights: ${state.lights ? 'ON' : 'OFF'} (${lightsSeconds}s left)`;
+    timeEl.textContent = `Time: ${formatClock(clock.getCurrentHour(), clock.getCurrentMinuteOfHour())}`;
+    nightEl.textContent = `Night: ${state.night}/${cfg.tuning.time.totalNights} (${state.mode})`;
+    sanityEl.textContent = `Sanity: ${state.nightState.sanity}/${cfg.tuning.sanity.max}`;
+    creditsEl.textContent = `Credits: ${state.credits}`;
   };
-
-  const unsubSanity = bus.on('sanityChanged', () => render());
-  const unsubCredits = bus.on('creditsChanged', () => render());
 
   render();
 
   return {
     render,
     destroy(): void {
-      unsubSanity();
-      unsubCredits();
       bar.remove();
     },
   };
