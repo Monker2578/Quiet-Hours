@@ -244,7 +244,7 @@ describe('essay sentence skip and events', () => {
     state = submitWord(state, 'WRONG', bus, customConfig).state;
     state = submitWord(state, 'three.', bus, customConfig).state;
 
-    state = finishEssay(state, bus, customConfig);
+    finishEssay(state, bus, customConfig);
 
     expect(mistypes).toEqual([{ wordIndex: 1, mistakes: 1 }]);
     expect(finishes).toEqual([{ grade: 99, mistakes: 1 }]);
