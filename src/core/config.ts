@@ -6,11 +6,12 @@ export type GameMode = 'single' | 'double' | 'triple';
 
 export interface ModeConfig {
   essayWords: number;
-  mistakePenalty: number;
   roommateCount: number;
   screamsAllowed: boolean;
-  waterRefillStartHour: number | null;
+  // Assumed in design spec: single 23 (unrestricted), double 1, triple 3
+  waterRefillStartHour: number;
   roommateSleepHour?: number;
+  mistakePenalty: number;
   payoffBonus: number | null;
 }
 
@@ -27,12 +28,17 @@ export interface TuningConfig {
   sanity: {
     max: number;
     min: number;
+    thresholds: {
+      low: number;
+      zero: number;
+    };
     hallucinationThreshold: number;
     sleepResetValue: number;
     resumeAfterDeathReset: number | null;
     baseDrainAmount: number;
     baseDrainIntervalInGameMinutes: number;
     encounterDrainMultiplier: number;
+    // TODO(refine): Spec states -20 sanity, no price or mechanical effect wired yet.
     energyDrinkDelta: number;
     reaperThresholdSanity: number;
     reaperAboveThresholdMultiplier: number;
@@ -43,7 +49,10 @@ export interface TuningConfig {
       sanityRestore: number;
       gameCap: number;
       microwaveInGameMinutes: number;
-      dormWaterPourRealSeconds: number;
+      // TODO(refine): Spec says "(10 seconds)" without specifying real vs. in-game; treated as in-game seconds.
+      dormWaterPourInGameSeconds: number;
+      // TODO(refine): Spec does not specify how many bottle drinks one ramen consumes; defaulted to 1.
+      waterDrinksCost: number;
     };
     candy: {
       sanityRestore: number;
@@ -69,10 +78,11 @@ export interface TuningConfig {
     bigBottle: number;
   };
   economy: {
+    // TODO(refine): Starting balance is unspecified in design spec; defaulted to 100 so shop is testable on load.
+    startingCredits: number;
     payFloor: number;
     payCapFromPerformance: number;
     maxPayPerNight: number;
-    mistakePenalty: Record<GameMode, number>;
     sentenceSkipIntervalInGameMinutes: number;
     sentenceSkipIntervalRealSeconds: number;
   };
@@ -395,6 +405,7 @@ export function validateTuning(raw: unknown): TuningConfig {
     [
       'max',
       'min',
+      'thresholds',
       'hallucinationThreshold',
       'sleepResetValue',
       'resumeAfterDeathReset',
@@ -410,6 +421,12 @@ export function validateTuning(raw: unknown): TuningConfig {
   );
   assertNumber(sanity, 'max', 'tuning.sanity', 'positiveInt');
   assertNumber(sanity, 'min', 'tuning.sanity', 'nonNegativeInt');
+
+  const thresholds = assertObject(sanity.thresholds, 'tuning.sanity.thresholds');
+  assertNoUnknownKeys(thresholds, ['low', 'zero'], 'tuning.sanity.thresholds');
+  assertNumber(thresholds, 'low', 'tuning.sanity.thresholds', 'nonNegativeInt');
+  assertNumber(thresholds, 'zero', 'tuning.sanity.thresholds', 'nonNegativeInt');
+
   assertNumber(sanity, 'hallucinationThreshold', 'tuning.sanity', 'nonNegativeInt');
   assertNumber(sanity, 'sleepResetValue', 'tuning.sanity', 'nonNegativeInt');
   assertNumber(sanity, 'resumeAfterDeathReset', 'tuning.sanity', 'nonNegativeInt', true);
@@ -432,13 +449,20 @@ export function validateTuning(raw: unknown): TuningConfig {
   const ramen = assertObject(supplies.ramen, 'tuning.supplies.ramen');
   assertNoUnknownKeys(
     ramen,
-    ['sanityRestore', 'gameCap', 'microwaveInGameMinutes', 'dormWaterPourRealSeconds'],
+    [
+      'sanityRestore',
+      'gameCap',
+      'microwaveInGameMinutes',
+      'dormWaterPourInGameSeconds',
+      'waterDrinksCost',
+    ],
     'tuning.supplies.ramen'
   );
   assertNumber(ramen, 'sanityRestore', 'tuning.supplies.ramen', 'nonNegative');
   assertNumber(ramen, 'gameCap', 'tuning.supplies.ramen', 'nonNegativeInt');
   assertNumber(ramen, 'microwaveInGameMinutes', 'tuning.supplies.ramen', 'positive');
-  assertNumber(ramen, 'dormWaterPourRealSeconds', 'tuning.supplies.ramen', 'positive');
+  assertNumber(ramen, 'dormWaterPourInGameSeconds', 'tuning.supplies.ramen', 'positive');
+  assertNumber(ramen, 'waterDrinksCost', 'tuning.supplies.ramen', 'positiveInt');
 
   const candy = assertObject(supplies.candy, 'tuning.supplies.candy');
   assertNoUnknownKeys(candy, ['sanityRestore', 'gameCap'], 'tuning.supplies.candy');
@@ -485,30 +509,21 @@ export function validateTuning(raw: unknown): TuningConfig {
   assertNoUnknownKeys(
     economy,
     [
+      'startingCredits',
       'payFloor',
       'payCapFromPerformance',
       'maxPayPerNight',
-      'mistakePenalty',
       'sentenceSkipIntervalInGameMinutes',
       'sentenceSkipIntervalRealSeconds',
     ],
     'tuning.economy'
   );
+  assertNumber(economy, 'startingCredits', 'tuning.economy', 'nonNegativeInt');
   assertNumber(economy, 'payFloor', 'tuning.economy', 'nonNegativeInt');
   assertNumber(economy, 'payCapFromPerformance', 'tuning.economy', 'nonNegativeInt');
   assertNumber(economy, 'maxPayPerNight', 'tuning.economy', 'nonNegativeInt');
   assertNumber(economy, 'sentenceSkipIntervalInGameMinutes', 'tuning.economy', 'positive');
   assertNumber(economy, 'sentenceSkipIntervalRealSeconds', 'tuning.economy', 'positive');
-
-  const mistakePenalty = assertObject(economy.mistakePenalty, 'tuning.economy.mistakePenalty');
-  assertNoUnknownKeys(
-    mistakePenalty,
-    ['single', 'double', 'triple'],
-    'tuning.economy.mistakePenalty'
-  );
-  assertNumber(mistakePenalty, 'single', 'tuning.economy.mistakePenalty', 'nonNegativeInt');
-  assertNumber(mistakePenalty, 'double', 'tuning.economy.mistakePenalty', 'nonNegativeInt');
-  assertNumber(mistakePenalty, 'triple', 'tuning.economy.mistakePenalty', 'nonNegativeInt');
 
   // essay
   const essay = assertObject(root.essay, 'tuning.essay');
@@ -548,10 +563,10 @@ export function validateTuning(raw: unknown): TuningConfig {
           ];
     assertNoUnknownKeys(modeObj, allowedKeys, modePath);
     assertNumber(modeObj, 'essayWords', modePath, 'positiveInt');
-    assertNumber(modeObj, 'mistakePenalty', modePath, 'positiveInt');
+    assertNumber(modeObj, 'mistakePenalty', modePath, 'nonNegativeInt');
     assertNumber(modeObj, 'roommateCount', modePath, 'nonNegativeInt');
     assertBoolean(modeObj, 'screamsAllowed', modePath);
-    assertNumber(modeObj, 'waterRefillStartHour', modePath, 'hour', true);
+    assertNumber(modeObj, 'waterRefillStartHour', modePath, 'hour');
     if (modeName !== 'single' || 'roommateSleepHour' in modeObj) {
       assertNumber(modeObj, 'roommateSleepHour', modePath, 'hour');
     }
@@ -757,7 +772,6 @@ export function validateSections(raw: unknown): SectionsConfig {
     byId.set(id, { id, label, adjacent });
   });
 
-  // Verify referenced IDs exist and adjacency is symmetric
   for (const node of byId.values()) {
     for (const neighborId of node.adjacent) {
       const neighbor = byId.get(neighborId);
