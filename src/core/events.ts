@@ -1,10 +1,16 @@
 import type { GameMode } from './config';
+import type { SectionId } from '../world/map';
 
 export type ShopItemId = 'candy' | 'ramen' | 'smallBottle' | 'bigBottle';
 export type ConsumableItemId = 'candy' | 'ramen' | 'smallBottle' | 'bigBottle';
 export type BottleSize = 'small' | 'big';
 
+export type SuiteDoorState = 'closed' | 'open' | 'unlocked';
+export type WindowId = 'dorm' | 'commonRoom';
+export type WindowState = 'open' | 'locked' | 'unraveling';
+
 export interface GameEventMap {
+  // Milestone 2: Essay
   essayMistype: {
     wordIndex: number;
     expected: string;
@@ -18,6 +24,8 @@ export interface GameEventMap {
     mistakes: number;
     grade: number;
   };
+
+  // Milestone 3: Sanity, Supplies, Economy
   sanityChanged: {
     previous: number;
     current: number;
@@ -74,6 +82,42 @@ export interface GameEventMap {
   purchaseRejected: {
     item: ShopItemId;
     reason: string;
+  };
+
+  // Milestone 4: Map, Movement, Roommates, Lights, Doors, Windows
+  playerMoved: {
+    from: SectionId;
+    to: SectionId;
+  };
+  roommateMoved: {
+    roommateId: string;
+    from: SectionId;
+    to: SectionId;
+  };
+  roommateDoorCue: {
+    roommateId: string;
+    from: SectionId;
+    to: SectionId;
+    secondsUntilExit: number;
+  };
+  roommateSlept: {
+    roommateId: string;
+    location: SectionId;
+  };
+  lightsChanged: {
+    on: boolean;
+    realSecondsLeft: number;
+    forcedOff: boolean;
+  };
+  doorChanged: {
+    door: 'suite';
+    previous: SuiteDoorState;
+    current: SuiteDoorState;
+  };
+  windowChanged: {
+    window: WindowId;
+    previous: WindowState;
+    current: WindowState;
   };
 }
 
