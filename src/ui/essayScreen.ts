@@ -3,71 +3,76 @@ import { config as defaultConfig, type GameConfig } from '../core/config';
 import { computeGrade, type EssayState } from '../systems/essay';
 
 export interface EssayScreenCallbacks {
-  onSubmitWord: (typedWord: string) => void;
-  onSkipSentence?: () => void;
+  onSubmitWord(typedWord: string): void;
+  onSkipSentence(): void;
 }
 
 export interface EssayScreen {
   render(state: EssayState): void;
   setActive(active: boolean): void;
   isActive(): boolean;
+  /** Opens the essay screen only when the player is in 'dorm'. Returns false otherwise. */
+  openInSection(sectionId: string): boolean;
+  /** Closes the essay screen while preserving typed progress if the player leaves 'dorm' (D9). */
+  syncPlayerSection(sectionId: string): void;
   setBlurLevel(blurLevel: number): void;
   focusInput(): void;
   destroy(): void;
 }
 
-/**
- * DOM view for the essay screen. Reads state and clock; never mutates state directly.
- */
 export function createEssayScreen(
-  container: HTMLElement,
+  host: HTMLElement,
   clock: GameClock,
   callbacks: EssayScreenCallbacks,
   cfg: GameConfig = defaultConfig
 ): EssayScreen {
   let active = true;
-  let blurLevel = 0;
+  let latestState: EssayState | null = null;
 
   const wrapper = document.createElement('section');
   wrapper.id = 'essay-screen';
   wrapper.style.border = '1px solid #444';
   wrapper.style.padding = '1rem';
   wrapper.style.marginTop = '1rem';
-  wrapper.style.maxWidth = '54rem';
+  wrapper.style.fontFamily = 'monospace';
 
-  const headerBar = document.createElement('div');
-  headerBar.style.display = 'flex';
-  headerBar.style.flexWrap = 'wrap';
-  headerBar.style.gap = '1.25rem';
-  headerBar.style.marginBottom = '0.75rem';
-  headerBar.style.fontWeight = 'bold';
+  const headerRow = document.createElement('div');
+  headerRow.style.display = 'flex';
+  headerRow.style.justifyContent = 'space-between';
+  headerRow.style.flexWrap = 'wrap';
+  headerRow.style.gap = '0.75rem';
+  headerRow.style.marginBottom = '0.75rem';
 
-  const modeEl = document.createElement('span');
-  modeEl.id = 'essay-mode';
+  const progressLabel = document.createElement('span');
+  progressLabel.id = 'essay-progress';
 
-  const progressEl = document.createElement('span');
-  progressEl.id = 'essay-progress';
+  const mistakesLabel = document.createElement('span');
+  mistakesLabel.id = 'essay-mistakes';
 
-  const mistakesEl = document.createElement('span');
-  mistakesEl.id = 'essay-mistakes';
+  const gradeLabel = document.createElement('span');
+  gradeLabel.id = 'essay-grade';
 
-  const remainingEl = document.createElement('span');
-  remainingEl.id = 'essay-time-remaining';
+  const timerLabel = document.createElement('span');
+  timerLabel.id = 'essay-time-remaining';
 
-  const gradeEl = document.createElement('span');
-  gradeEl.id = 'essay-grade';
+  headerRow.append(progressLabel, mistakesLabel, gradeLabel, timerLabel);
 
-  headerBar.append(modeEl, progressEl, mistakesEl, remainingEl, gradeEl);
+  const hintBar = document.createElement('p');
+  hintBar.style.fontSize = '0.85rem';
+  hintBar.style.color = '#888';
+  hintBar.style.margin = '0 0 0.5rem 0';
+  hintBar.textContent =
+    'Type in the box below (Space/Enter commits word). Press Esc to unfocus so WASD/E/F move & interact.';
 
-  const targetBox = document.createElement('div');
-  targetBox.id = 'essay-target';
-  targetBox.style.maxHeight = '14rem';
-  targetBox.style.overflowY = 'auto';
-  targetBox.style.padding = '0.75rem';
-  targetBox.style.border = '1px solid #333';
-  targetBox.style.lineHeight = '1.6';
-  targetBox.style.marginBottom = '0.75rem';
-  targetBox.style.userSelect = 'none';
+  const textContainer = document.createElement('div');
+  textContainer.id = 'essay-target-text';
+  textContainer.style.maxHeight = '180px';
+  textContainer.style.overflowY = 'auto';
+  textContainer.style.padding = '0.75rem';
+  textContainer.style.border = '1px solid #666';
+  textContainer.style.lineHeight = '1.6';
+  textContainer.style.marginBottom = '0.75rem';
+  textContainer.style.userSelect = 'none';
 
   const controlsRow = document.createElement('div');
   controlsRow.style.display = 'flex';
@@ -78,8 +83,9 @@ export function createEssayScreen(
   input.id = 'essay-input';
   input.type = 'text';
   input.autocomplete = 'off';
+  input.autocapitalize = 'off';
   input.spellcheck = false;
-  input.placeholder = 'Type current word and press Space or Enter...';
+  input.placeholder = 'Click here to type next word (Esc to exit typing)...';
   input.style.flex = '1';
   input.style.padding = '0.5rem';
   input.style.fontFamily = 'monospace';
@@ -92,129 +98,108 @@ export function createEssayScreen(
   skipButton.style.padding = '0.5rem 0.75rem';
   skipButton.style.fontFamily = 'monospace';
 
-  const typedHistoryEl = document.createElement('div');
-  typedHistoryEl.id = 'essay-typed-history';
-  typedHistoryEl.style.marginTop = '0.75rem';
-  typedHistoryEl.style.fontSize = '0.9rem';
-  typedHistoryEl.style.color = '#aaa';
-  typedHistoryEl.style.maxHeight = '5rem';
-  typedHistoryEl.style.overflowY = 'auto';
-
   controlsRow.append(input, skipButton);
-  wrapper.append(headerBar, targetBox, controlsRow, typedHistoryEl);
-  container.appendChild(wrapper);
-
-  let renderedTargetRef: EssayState['target'] | null = null;
-  let wordSpans: HTMLSpanElement[] = [];
-
-  function rebuildTargetSpans(state: EssayState): void {
-    targetBox.innerHTML = '';
-    wordSpans = state.target.words.map((word, idx) => {
-      const span = document.createElement('span');
-      span.dataset.wordIndex = String(idx);
-      span.textContent = idx < state.target.words.length - 1 ? `${word} ` : word;
-      targetBox.appendChild(span);
-      return span;
-    });
-    renderedTargetRef = state.target;
-  }
-
-  function applyBlurClass(): void {
-    const clamped = Math.max(0, blurLevel);
-    targetBox.className = clamped > 0 ? 'essay-blurred' : '';
-    targetBox.style.filter = clamped > 0 ? `blur(${clamped}px)` : 'none';
-  }
+  wrapper.append(headerRow, hintBar, textContainer, controlsRow);
+  host.appendChild(wrapper);
 
   const handleKeyDown = (event: KeyboardEvent): void => {
-    if (!active) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      input.blur();
+      return;
+    }
+
+    if (!active || !latestState || latestState.finished) {
       return;
     }
 
     if (event.key === ' ' || event.key === 'Enter') {
       event.preventDefault();
-      event.stopPropagation();
-      const draft = input.value.trim();
-      input.value = '';
-      if (draft.length > 0) {
-        callbacks.onSubmitWord(draft);
+      const word = input.value.trim();
+      if (word.length > 0) {
+        input.value = '';
+        callbacks.onSubmitWord(word);
       }
     }
   };
 
   const handleSkipClick = (): void => {
-    if (!active) {
+    if (!active || !latestState || latestState.finished) {
       return;
     }
-    callbacks.onSkipSentence?.();
-    input.focus();
+    callbacks.onSkipSentence();
+    if (active) {
+      input.focus();
+    }
   };
 
   input.addEventListener('keydown', handleKeyDown);
   skipButton.addEventListener('click', handleSkipClick);
 
+  const render = (state: EssayState): void => {
+    latestState = state;
+    const totalWords = state.target.words.length;
+    const currentGrade = computeGrade(state, cfg);
+    const totalNightMinutes = cfg.tuning.time.nightDurationInGameMinutes;
+    const remainingMinutes = Math.max(0, totalNightMinutes - clock.getWholeInGameMinutes());
+
+    progressLabel.textContent = `Words: ${state.wordsDone} / ${totalWords}`;
+    mistakesLabel.textContent = `Mistakes: ${state.mistakes}`;
+    gradeLabel.textContent = `Grade: ${currentGrade}%`;
+    timerLabel.textContent = `Time Left: ${remainingMinutes} in-game min`;
+
+    input.disabled = !active || state.finished;
+    skipButton.disabled = !active || state.finished;
+
+    if (state.finished) {
+      input.placeholder = 'Essay turned in.';
+    } else if (!active) {
+      input.placeholder = 'Essay paused (screen inactive).';
+    } else {
+      input.placeholder = 'Click here to type next word (Esc to exit typing)...';
+    }
+
+    const fragment = document.createDocumentFragment();
+    const words = state.target.words;
+    const outcomes = state.wordOutcomes;
+
+    for (let i = 0; i < words.length; i += 1) {
+      const span = document.createElement('span');
+      span.textContent = words[i];
+      const outcome = outcomes[i];
+
+      if (outcome === 'correct') {
+        span.style.color = '#2e7d32';
+      } else if (outcome === 'mistake') {
+        span.style.color = '#c62828';
+        span.style.textDecoration = 'underline';
+      } else if (outcome === 'skipped') {
+        // TODO(refine): Design spec leaves visual styling of skipped sentences open; rendered greyed out.
+        span.style.color = '#888888';
+        span.style.fontStyle = 'italic';
+      } else if (i === state.wordsDone && !state.finished) {
+        span.style.backgroundColor = '#fff59d';
+        span.style.color = '#111111';
+        span.style.fontWeight = 'bold';
+        span.style.padding = '0 2px';
+      }
+
+      fragment.appendChild(span);
+      if (i < words.length - 1) {
+        fragment.appendChild(document.createTextNode(' '));
+      }
+    }
+
+    textContainer.replaceChildren(fragment);
+  };
+
   return {
-    render(state: EssayState): void {
-      if (renderedTargetRef !== state.target) {
-        rebuildTargetSpans(state);
-      }
-
-      const totalWords = state.target.words.length;
-      const totalNightMinutes = cfg.tuning.time.nightDurationInGameMinutes;
-      const minutesRemaining = Math.max(0, totalNightMinutes - clock.getWholeInGameMinutes());
-      const currentGrade = computeGrade(state, cfg);
-
-      modeEl.textContent = `Mode: ${state.mode.toUpperCase()}`;
-      progressEl.textContent = `Words: ${state.wordsDone} / ${totalWords}`;
-      mistakesEl.textContent = `Mistakes: ${state.mistakes}`;
-      remainingEl.textContent = `Time left: ${minutesRemaining} in-game min`;
-      gradeEl.textContent = state.finished
-        ? `Final Grade: ${currentGrade}%`
-        : `Projected Grade: ${currentGrade}%`;
-
-      for (let i = 0; i < wordSpans.length; i += 1) {
-        const span = wordSpans[i];
-        const outcome = state.wordOutcomes[i];
-        const isCurrent = i === state.wordsDone && !state.finished;
-
-        span.dataset.state = outcome;
-        if (outcome === 'correct') {
-          span.style.color = '#2e8b57';
-          span.style.textDecoration = 'none';
-          span.style.backgroundColor = 'transparent';
-        } else if (outcome === 'mistake') {
-          span.style.color = '#c0392b';
-          span.style.textDecoration = 'underline wavy #c0392b';
-          span.style.backgroundColor = 'transparent';
-        } else if (outcome === 'skipped') {
-          // TODO(refine): Spec leaves skipped word display undecided (greyed out vs removed); using greyed-out for prototype.
-          span.style.color = '#888888';
-          span.style.textDecoration = 'line-through';
-          span.style.backgroundColor = 'transparent';
-        } else {
-          span.style.color = 'inherit';
-          span.style.textDecoration = 'none';
-          span.style.backgroundColor = isCurrent ? 'rgba(255, 215, 0, 0.25)' : 'transparent';
-        }
-      }
-
-      const activeSpan = wordSpans[state.wordsDone];
-      if (activeSpan && !state.finished) {
-        activeSpan.scrollIntoView({ block: 'nearest' });
-      }
-
-      typedHistoryEl.textContent =
-        state.typedWords.length > 0
-          ? `Typed: ${state.typedWords.slice(-25).join(' ')}`
-          : 'Typed: (none yet)';
-
-      input.disabled = !active || state.finished;
-      skipButton.disabled = !active || state.finished || !callbacks.onSkipSentence;
-      applyBlurClass();
-    },
+    render,
 
     setActive(nextActive: boolean): void {
       active = nextActive;
-      input.disabled = !active;
+      wrapper.style.display = active ? 'block' : 'none';
+      input.disabled = !active || Boolean(latestState?.finished);
       if (!active) {
         input.blur();
       }
@@ -224,9 +209,32 @@ export function createEssayScreen(
       return active;
     },
 
-    setBlurLevel(nextBlurLevel: number): void {
-      blurLevel = nextBlurLevel;
-      applyBlurClass();
+    openInSection(sectionId: string): boolean {
+      if (sectionId !== 'dorm') {
+        return false;
+      }
+      active = true;
+      wrapper.style.display = 'block';
+      input.disabled = Boolean(latestState?.finished);
+      if (!input.disabled) {
+        input.focus();
+      }
+      return true;
+    },
+
+    syncPlayerSection(sectionId: string): void {
+      if (sectionId !== 'dorm' && active) {
+        // D9: Leaving the dorm closes the essay screen while preserving typed progress.
+        active = false;
+        input.blur();
+        input.disabled = true;
+        wrapper.style.display = 'none';
+      }
+    },
+
+    setBlurLevel(blurLevel: number): void {
+      const safeBlur = Math.max(0, Number.isFinite(blurLevel) ? blurLevel : 0);
+      textContainer.style.filter = safeBlur > 0 ? `blur(${safeBlur}px)` : 'none';
     },
 
     focusInput(): void {
