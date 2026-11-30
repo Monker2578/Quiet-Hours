@@ -64,9 +64,15 @@
     "sentenceSkipIntervalInGameMinutes": 10,
     "sentenceSkipIntervalRealSeconds": 50
   },
+  "essay": {
+    "turnInHour": 7,
+    "skipCooldownGameMinutes": 10,
+    "gradeMax": 100
+  },
   "modes": {
     "single": {
       "essayWords": 1500,
+      "mistakePenalty": 1,
       "roommateCount": 0,
       "screamsAllowed": false,
       "waterRefillStartHour": null,
@@ -74,6 +80,7 @@
     },
     "double": {
       "essayWords": 1750,
+      "mistakePenalty": 2,
       "roommateCount": 1,
       "screamsAllowed": true,
       "waterRefillStartHour": 1,
@@ -82,6 +89,7 @@
     },
     "triple": {
       "essayWords": 2000,
+      "mistakePenalty": 2,
       "roommateCount": 2,
       "screamsAllowed": true,
       "waterRefillStartHour": 3,

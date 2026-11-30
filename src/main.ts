@@ -1,6 +1,19 @@
 import { createClockFromConfig } from './core/clock';
-import { config } from './core/config';
+import { config, type GameMode } from './core/config';
+import { gameEvents } from './core/events';
 import { createGameLoop } from './core/loop';
+import { createRng } from './core/rng';
+import {
+  computeGrade,
+  createEssayState,
+  finishEssay,
+  skipSentence,
+  submitWord,
+} from './systems/essay';
+import { createEssayScreen } from './ui/essayScreen';
+
+const DEFAULT_PLAYTEST_SEED = 2026;
+const DEFAULT_PLAYTEST_MODE: GameMode = 'single';
 
 function formatClockTime(hour24: number, minute: number): string {
   const period = hour24 >= 12 ? 'PM' : 'AM';
@@ -30,56 +43,106 @@ function mount(): void {
   const statusDisplay = document.createElement('p');
   statusDisplay.id = 'clock-status';
 
-  const logHeading = document.createElement('h2');
-  logHeading.textContent = 'Boundary Log';
+  const modeToolbar = document.createElement('div');
+  modeToolbar.style.display = 'flex';
+  modeToolbar.style.gap = '0.5rem';
+  modeToolbar.style.marginBottom = '0.5rem';
 
-  const logList = document.createElement('ul');
-  logList.id = 'boundary-log';
-
-  container.append(heading, clockDisplay, statusDisplay, logHeading, logList);
+  container.append(heading, clockDisplay, statusDisplay, modeToolbar);
   root.appendChild(container);
-
-  const appendLog = (message: string): void => {
-    const item = document.createElement('li');
-    item.textContent = message;
-    logList.appendChild(item);
-  };
 
   const clock = createClockFromConfig(config);
   const loop = createGameLoop(clock);
 
-  const updateDisplay = (): void => {
+  let currentMode: GameMode = DEFAULT_PLAYTEST_MODE;
+  let essayState = createEssayState(currentMode, createRng(DEFAULT_PLAYTEST_SEED), config);
+
+  const essayScreen = createEssayScreen(
+    container,
+    clock,
+    {
+      onSubmitWord(typedWord: string): void {
+        const result = submitWord(essayState, typedWord, gameEvents, config);
+        essayState = result.state;
+        essayScreen.render(essayState);
+      },
+      onSkipSentence(): void {
+        const inGameMinute = clock.getWholeInGameMinutes();
+        essayState = skipSentence(essayState, false, inGameMinute, gameEvents, config);
+        essayScreen.render(essayState);
+      },
+    },
+    config
+  );
+
+  for (const mode of ['single', 'double', 'triple'] as const) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = `Start ${mode.toUpperCase()} (${config.tuning.modes[mode].essayWords}w)`;
+    btn.style.fontFamily = 'monospace';
+    btn.addEventListener('click', () => {
+      currentMode = mode;
+      clock.reset();
+      essayState = createEssayState(currentMode, createRng(DEFAULT_PLAYTEST_SEED), config);
+      essayScreen.setActive(true);
+      essayScreen.render(essayState);
+      essayScreen.focusInput();
+    });
+    modeToolbar.appendChild(btn);
+  }
+
+  const updateClockHud = (): void => {
     const hour = clock.getCurrentHour();
     const minute = clock.getCurrentMinuteOfHour();
     const elapsedMinutes = clock.getWholeInGameMinutes();
     const totalMinutes = config.tuning.time.nightDurationInGameMinutes;
+    const remainingMinutes = Math.max(0, totalMinutes - elapsedMinutes);
 
-    clockDisplay.textContent = `Time: ${formatClockTime(hour, minute)} (${elapsedMinutes} / ${totalMinutes} in-game min)`;
+    clockDisplay.textContent = `Time: ${formatClockTime(hour, minute)} (${remainingMinutes} in-game min until 7:00 AM)`;
     statusDisplay.textContent = clock.isNightComplete()
-      ? 'Status: Night complete (7:00 AM)'
+      ? `Status: 7:00 AM Turn-in — Final Grade: ${computeGrade(essayState, config)}%`
       : loop.isPaused()
         ? 'Status: Paused'
         : 'Status: Running';
   };
 
-  loop.onHour((event) => {
-    const label = formatClockTime(event.hour, 0);
-    const msg = `[Hour] ${label} (${event.inGameMinutes} min elapsed)`;
-    console.info(msg);
-    appendLog(msg);
+  gameEvents.on('essayMistype', ({ wordIndex, expected, actual, mistakes }) => {
+    console.info(
+      `[Essay] Mistype at word #${wordIndex + 1}: expected "${expected}", got "${actual}" (mistakes: ${mistakes})`
+    );
   });
 
-  loop.onMidnight((event) => {
-    const msg = `[Midnight] 12:00 AM (${event.inGameMinutes} min elapsed)`;
-    console.info(msg);
-    appendLog(msg);
+  gameEvents.on('essayFinished', ({ mode, wordsDone, totalWords, mistakes, grade }) => {
+    console.info(
+      `[Essay] Finished (${mode}): ${wordsDone}/${totalWords} words, ${mistakes} mistakes, grade ${grade}%`
+    );
+  });
+
+  loop.onTick(() => {
+    if (clock.isNightComplete() && !essayState.finished) {
+      essayState = finishEssay(essayState, gameEvents, config);
+    }
+  });
+
+  loop.onHour((event) => {
+    const label = formatClockTime(event.hour, 0);
+    console.info(`[Hour] ${label} (${event.inGameMinutes} in-game min elapsed)`);
+    if (event.hour === config.tuning.essay.turnInHour) {
+      essayState = finishEssay(essayState, gameEvents, config);
+      console.info(
+        `[Essay] Turn-in boundary reached at 7:00 AM. Final grade: ${computeGrade(essayState, config)}%`
+      );
+    }
   });
 
   loop.onRender(() => {
-    updateDisplay();
+    updateClockHud();
+    essayScreen.render(essayState);
   });
 
-  updateDisplay();
+  updateClockHud();
+  essayScreen.render(essayState);
+  essayScreen.focusInput();
   loop.start();
 }
 
