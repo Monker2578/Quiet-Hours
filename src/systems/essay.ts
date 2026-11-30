@@ -1,6 +1,8 @@
 import { config as defaultConfig, type GameConfig, type GameMode } from '../core/config';
 import { gameEvents, type EventBus } from '../core/events';
 import { nextInt, type Rng } from '../core/rng';
+import type { GameState } from '../state/gameState';
+import { lightsOn } from './lights';
 
 export type WordOutcome = 'pending' | 'correct' | 'mistake' | 'skipped';
 
@@ -226,11 +228,11 @@ export function getNextSentenceStart(state: EssayState): number {
  */
 export function canSkip(
   state: EssayState,
-  lightsOn = false,
+  lightsOnFlag = false,
   inGameMinute = 0,
   cfg: GameConfig = defaultConfig
 ): boolean {
-  if (lightsOn || state.finished || state.wordsDone >= state.target.words.length) {
+  if (lightsOnFlag || state.finished || state.wordsDone >= state.target.words.length) {
     return false;
   }
 
@@ -243,17 +245,29 @@ export function canSkip(
 }
 
 /**
+ * State-coupled skip check reading `lightsOn(gameState)` directly (Milestone 4 G4-9).
+ */
+export function canSkipInGame(
+  essayState: EssayState,
+  gameState: GameState,
+  inGameMinute: number,
+  cfg: GameConfig = defaultConfig
+): boolean {
+  return canSkip(essayState, lightsOn(gameState), inGameMinute, cfg);
+}
+
+/**
  * Advances `wordsDone` to the start of the next sentence without adding mistakes.
  * If blocked by lights or cooldown, returns the state unchanged.
  */
 export function skipSentence(
   state: EssayState,
-  lightsOn = false,
+  lightsOnFlag = false,
   inGameMinute = 0,
   bus: EventBus = gameEvents,
   cfg: GameConfig = defaultConfig
 ): EssayState {
-  if (!canSkip(state, lightsOn, inGameMinute, cfg)) {
+  if (!canSkip(state, lightsOnFlag, inGameMinute, cfg)) {
     return state;
   }
 
@@ -287,6 +301,19 @@ export function skipSentence(
   }
 
   return nextState;
+}
+
+/**
+ * State-coupled sentence skip reading `lightsOn(gameState)` directly (Milestone 4 G4-9).
+ */
+export function skipSentenceInGame(
+  essayState: EssayState,
+  gameState: GameState,
+  inGameMinute: number,
+  bus: EventBus = gameEvents,
+  cfg: GameConfig = defaultConfig
+): EssayState {
+  return skipSentence(essayState, lightsOn(gameState), inGameMinute, bus, cfg);
 }
 
 /**
