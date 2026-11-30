@@ -98,6 +98,24 @@
       "payoffBonus": null
     }
   },
+  "player": {
+    "startSection": "dorm",
+    "baseStepRealSeconds": 0.6,
+    "walkSpeedMultiplier": 1.0,
+    "runSpeedMultiplier": 1.8,
+    "crouchSpeedMultiplier": 0.5
+  },
+  "roommates": {
+    "moveRollIntervalInGameMinutes": 3,
+    "suiteExitCueRealSeconds": 10
+  },
+  "doors": {
+    "defaultSuiteDoorState": "closed"
+  },
+  "windows": {
+    "defaultDormWindowState": "locked",
+    "defaultCommonRoomWindowState": "locked"
+  },
   "screams": {
     "totalBudget": 10,
     "gameOverOnAttempt": 11,
@@ -115,27 +133,27 @@
       "quickTimePresses": 8
     },
     "stalker": {
-      "startNight": 1,
+      "startNight": 2,
       "spawnCheckIntervalInGameHours": 1,
-      "spawnChanceBasePercent": 10,
+      "spawnChanceBasePercent": 100,
       "maxHitsBeforeGameOver": 3,
       "quickTimePresses": 8
     },
     "reaper": {
-      "startNight": 2,
+      "startNight": 3,
       "spawnCheckIntervalInGameHours": 1,
-      "spawnChanceBasePercent": 10,
+      "spawnChanceBasePercent": 100,
       "crouchSpeedMultiplier": 0.5,
-      "walkingAlarmFadeRealSeconds": 3,
-      "suiteDoorUnlockChancePercent": 20,
+      "walkingAlarmFadeRealSeconds": 5,
+      "suiteDoorUnlockChancePercent": 50,
       "disguiseSpeed": null
     },
     "knocker": {
       "startNight": 3,
       "enterStartNight": 4,
       "spawnCheckIntervalInGameHours": 1,
-      "spawnChanceBasePercent": 10,
-      "warningPhaseRealSeconds": 5,
+      "spawnChanceBasePercent": 100,
+      "warningPhaseRealSeconds": 30,
       "unravelingQuickTimePresses": 10,
       "windowOpeningStartNight": null,
       "windowOpeningSpeed": null
@@ -148,13 +166,13 @@
     "blurRecoveryRate": null
   },
   "lights": {
-    "budgetRealMinutesPerNight": 6,
-    "budgetInGameMinutesPerNight": 72,
-    "budgetRealSecondsPerNight": 360
+    "budgetRealMinutesPerNight": 10,
+    "budgetInGameMinutesPerNight": 120,
+    "budgetRealSecondsPerNight": 600
   },
   "ra": {
     "visitChancePercentPerHour": 20,
-    "visitStartHour": 0,
+    "visitStartHour": 23,
     "knockCount": 3,
     "refusalCap": 3
   }

@@ -2,28 +2,45 @@
   "sections": [
     {
       "id": "dorm",
-      "label": "Dorm",
-      "adjacent": ["north-hallway"]
+      "label": "Dorm Room",
+      "playerAccessible": true,
+      "adjacent": ["north-hallway"],
+      "layout": { "x": 40, "y": 40, "width": 160, "height": 110 }
     },
     {
       "id": "north-hallway",
       "label": "North Hallway",
-      "adjacent": ["dorm", "south-hallway"]
+      "playerAccessible": true,
+      "adjacent": ["dorm", "south-hallway"],
+      "layout": { "x": 230, "y": 65, "width": 260, "height": 60 }
     },
     {
       "id": "south-hallway",
       "label": "South Hallway",
-      "adjacent": ["north-hallway", "kitchen", "common-room"]
-    },
-    {
-      "id": "kitchen",
-      "label": "Kitchen",
-      "adjacent": ["south-hallway"]
+      "playerAccessible": true,
+      "adjacent": ["north-hallway", "kitchen", "common-room"],
+      "layout": { "x": 330, "y": 155, "width": 60, "height": 200 }
     },
     {
       "id": "common-room",
       "label": "Common Room",
-      "adjacent": ["south-hallway"]
+      "playerAccessible": true,
+      "adjacent": ["south-hallway", "suite"],
+      "layout": { "x": 130, "y": 215, "width": 170, "height": 120 }
+    },
+    {
+      "id": "kitchen",
+      "label": "Kitchen",
+      "playerAccessible": true,
+      "adjacent": ["south-hallway"],
+      "layout": { "x": 420, "y": 215, "width": 170, "height": 120 }
+    },
+    {
+      "id": "suite",
+      "label": "Suitemate Room",
+      "playerAccessible": false,
+      "adjacent": ["common-room"],
+      "layout": { "x": 130, "y": 365, "width": 170, "height": 80 }
     }
   ]
 }

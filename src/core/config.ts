@@ -1,6 +1,6 @@
-import rawTuning from '../../config/tuning.json';
 import rawSections from '../../config/sections.json';
 import rawText from '../../config/text.json';
+import rawTuning from '../../config/tuning.json';
 
 export type GameMode = 'single' | 'double' | 'triple';
 
@@ -8,7 +8,6 @@ export interface ModeConfig {
   essayWords: number;
   roommateCount: number;
   screamsAllowed: boolean;
-  // Assumed in design spec: single 23 (unrestricted), double 1, triple 3
   waterRefillStartHour: number;
   roommateSleepHour?: number;
   mistakePenalty: number;
@@ -38,7 +37,6 @@ export interface TuningConfig {
     baseDrainAmount: number;
     baseDrainIntervalInGameMinutes: number;
     encounterDrainMultiplier: number;
-    // TODO(refine): Spec states -20 sanity, no price or mechanical effect wired yet.
     energyDrinkDelta: number;
     reaperThresholdSanity: number;
     reaperAboveThresholdMultiplier: number;
@@ -49,9 +47,7 @@ export interface TuningConfig {
       sanityRestore: number;
       gameCap: number;
       microwaveInGameMinutes: number;
-      // TODO(refine): Spec says "(10 seconds)" without specifying real vs. in-game; treated as in-game seconds.
       dormWaterPourInGameSeconds: number;
-      // TODO(refine): Spec does not specify how many bottle drinks one ramen consumes; defaulted to 1.
       waterDrinksCost: number;
     };
     candy: {
@@ -78,7 +74,6 @@ export interface TuningConfig {
     bigBottle: number;
   };
   economy: {
-    // TODO(refine): Starting balance is unspecified in design spec; defaulted to 100 so shop is testable on load.
     startingCredits: number;
     payFloor: number;
     payCapFromPerformance: number;
@@ -92,6 +87,24 @@ export interface TuningConfig {
     gradeMax: number;
   };
   modes: Record<GameMode, ModeConfig>;
+  player: {
+    startSection: string;
+    baseStepRealSeconds: number;
+    walkSpeedMultiplier: number;
+    runSpeedMultiplier: number;
+    crouchSpeedMultiplier: number;
+  };
+  roommates: {
+    moveRollIntervalInGameMinutes: number;
+    suiteExitCueRealSeconds: number;
+  };
+  doors: {
+    defaultSuiteDoorState: 'closed' | 'open' | 'unlocked';
+  };
+  windows: {
+    defaultDormWindowState: 'open' | 'locked' | 'unraveling';
+    defaultCommonRoomWindowState: 'open' | 'locked' | 'unraveling';
+  };
   screams: {
     totalBudget: number;
     gameOverOnAttempt: number;
@@ -154,10 +167,19 @@ export interface TuningConfig {
   };
 }
 
+export interface SectionLayout {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface SectionNode {
   id: string;
   label: string;
+  playerAccessible: boolean;
   adjacent: string[];
+  layout: SectionLayout;
 }
 
 export interface SectionsConfig {
@@ -198,31 +220,31 @@ type NumberRule =
   | 'number'
   | 'positive'
   | 'nonNegative'
-  | 'nonNegativeInt'
   | 'positiveInt'
-  | 'probability'
+  | 'nonNegativeInt'
   | 'percent'
+  | 'probability'
   | 'hour';
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function assertObject(value: unknown, path: string): Record<string, unknown> {
-  if (!isRecord(value)) {
-    throw new Error(`Config validation failed: expected object at "${path}".`);
+  if (!isPlainObject(value)) {
+    throw new Error(`Config validation failed: "${path}" must be an object.`);
   }
   return value;
 }
 
 function assertNoUnknownKeys(
   obj: Record<string, unknown>,
-  allowedKeys: readonly string[],
+  allowed: readonly string[],
   path: string
 ): void {
-  const allowed = new Set(allowedKeys);
+  const allowedSet = new Set(allowed);
   for (const key of Object.keys(obj)) {
-    if (!allowed.has(key)) {
+    if (!allowedSet.has(key)) {
       throw new Error(`Config validation failed: unknown key "${path}.${key}".`);
     }
   }
@@ -241,14 +263,20 @@ function assertNumber(
   }
   const value = obj[key];
   if (value === null) {
-    if (nullable) return null;
+    if (nullable) {
+      return null;
+    }
     throw new Error(`Config validation failed: "${fullPath}" cannot be null.`);
   }
-  if (typeof value !== 'number' || Number.isNaN(value) || !Number.isFinite(value)) {
-    throw new Error(`Config validation failed: "${fullPath}" must be a finite number.`);
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new Error(
+      `Config validation failed: "${fullPath}" must be a finite number (got ${String(value)}).`
+    );
   }
 
   switch (rule) {
+    case 'number':
+      break;
     case 'positive':
       if (value <= 0) {
         throw new Error(`Config validation failed: "${fullPath}" must be > 0 (got ${value}).`);
@@ -259,13 +287,6 @@ function assertNumber(
         throw new Error(`Config validation failed: "${fullPath}" must be >= 0 (got ${value}).`);
       }
       break;
-    case 'nonNegativeInt':
-      if (!Number.isInteger(value) || value < 0) {
-        throw new Error(
-          `Config validation failed: "${fullPath}" must be a non-negative integer (got ${value}).`
-        );
-      }
-      break;
     case 'positiveInt':
       if (!Number.isInteger(value) || value <= 0) {
         throw new Error(
@@ -273,28 +294,33 @@ function assertNumber(
         );
       }
       break;
-    case 'probability':
-      if (value < 0 || value > 1) {
+    case 'nonNegativeInt':
+      if (!Number.isInteger(value) || value < 0) {
         throw new Error(
-          `Config validation failed: "${fullPath}" must be in [0, 1] (got ${value}).`
+          `Config validation failed: "${fullPath}" must be a non-negative integer (got ${value}).`
         );
       }
       break;
     case 'percent':
       if (value < 0 || value > 100) {
         throw new Error(
-          `Config validation failed: "${fullPath}" must be in [0, 100] (got ${value}).`
+          `Config validation failed: "${fullPath}" must be between 0 and 100 (got ${value}).`
+        );
+      }
+      break;
+    case 'probability':
+      if (value < 0 || value > 1) {
+        throw new Error(
+          `Config validation failed: "${fullPath}" must be between 0 and 1 (got ${value}).`
         );
       }
       break;
     case 'hour':
       if (!Number.isInteger(value) || value < 0 || value > 23) {
         throw new Error(
-          `Config validation failed: "${fullPath}" must be an integer hour in [0, 23] (got ${value}).`
+          `Config validation failed: "${fullPath}" must be an integer hour 0..23 (got ${value}).`
         );
       }
-      break;
-    case 'number':
       break;
   }
 
@@ -308,7 +334,9 @@ function assertBoolean(obj: Record<string, unknown>, key: string, path: string):
   }
   const value = obj[key];
   if (typeof value !== 'boolean') {
-    throw new Error(`Config validation failed: "${fullPath}" must be a boolean.`);
+    throw new Error(
+      `Config validation failed: "${fullPath}" must be a boolean (got ${String(value)}).`
+    );
   }
   return value;
 }
@@ -325,31 +353,27 @@ function assertString(
   }
   const value = obj[key];
   if (value === null) {
-    if (nullable) return null;
+    if (nullable) {
+      return null;
+    }
     throw new Error(`Config validation failed: "${fullPath}" cannot be null.`);
   }
   if (typeof value !== 'string') {
-    throw new Error(`Config validation failed: "${fullPath}" must be a string.`);
+    throw new Error(
+      `Config validation failed: "${fullPath}" must be a string (got ${String(value)}).`
+    );
   }
   return value;
 }
 
-function assertStringArray(
-  obj: Record<string, unknown>,
-  key: string,
-  path: string,
-  nonEmpty = false
-): string[] {
+function assertStringArray(obj: Record<string, unknown>, key: string, path: string): string[] {
   const fullPath = `${path}.${key}`;
   if (!(key in obj)) {
     throw new Error(`Config validation failed: missing required key "${fullPath}".`);
   }
   const value = obj[key];
-  if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) {
+  if (!Array.isArray(value) || !value.every((entry) => typeof entry === 'string')) {
     throw new Error(`Config validation failed: "${fullPath}" must be an array of strings.`);
-  }
-  if (nonEmpty && value.length === 0) {
-    throw new Error(`Config validation failed: "${fullPath}" must be a non-empty array.`);
   }
   return value;
 }
@@ -366,6 +390,10 @@ export function validateTuning(raw: unknown): TuningConfig {
       'economy',
       'essay',
       'modes',
+      'player',
+      'roommates',
+      'doors',
+      'windows',
       'screams',
       'entities',
       'ventilation',
@@ -419,8 +447,11 @@ export function validateTuning(raw: unknown): TuningConfig {
     ],
     'tuning.sanity'
   );
-  assertNumber(sanity, 'max', 'tuning.sanity', 'positiveInt');
-  assertNumber(sanity, 'min', 'tuning.sanity', 'nonNegativeInt');
+  const maxSanity = assertNumber(sanity, 'max', 'tuning.sanity', 'positiveInt')!;
+  const minSanity = assertNumber(sanity, 'min', 'tuning.sanity', 'nonNegativeInt')!;
+  if (minSanity >= maxSanity) {
+    throw new Error('Config validation failed: "tuning.sanity.min" must be less than "max".');
+  }
 
   const thresholds = assertObject(sanity.thresholds, 'tuning.sanity.thresholds');
   assertNoUnknownKeys(thresholds, ['low', 'zero'], 'tuning.sanity.thresholds');
@@ -527,11 +558,7 @@ export function validateTuning(raw: unknown): TuningConfig {
 
   // essay
   const essay = assertObject(root.essay, 'tuning.essay');
-  assertNoUnknownKeys(
-    essay,
-    ['turnInHour', 'skipCooldownGameMinutes', 'gradeMax'],
-    'tuning.essay'
-  );
+  assertNoUnknownKeys(essay, ['turnInHour', 'skipCooldownGameMinutes', 'gradeMax'], 'tuning.essay');
   assertNumber(essay, 'turnInHour', 'tuning.essay', 'hour');
   assertNumber(essay, 'skipCooldownGameMinutes', 'tuning.essay', 'positive');
   assertNumber(essay, 'gradeMax', 'tuning.essay', 'positiveInt');
@@ -546,61 +573,113 @@ export function validateTuning(raw: unknown): TuningConfig {
       modeName === 'single'
         ? [
             'essayWords',
-            'mistakePenalty',
             'roommateCount',
             'screamsAllowed',
             'waterRefillStartHour',
+            'mistakePenalty',
             'payoffBonus',
           ]
         : [
             'essayWords',
-            'mistakePenalty',
             'roommateCount',
             'screamsAllowed',
             'waterRefillStartHour',
             'roommateSleepHour',
+            'mistakePenalty',
             'payoffBonus',
           ];
     assertNoUnknownKeys(modeObj, allowedKeys, modePath);
     assertNumber(modeObj, 'essayWords', modePath, 'positiveInt');
-    assertNumber(modeObj, 'mistakePenalty', modePath, 'nonNegativeInt');
     assertNumber(modeObj, 'roommateCount', modePath, 'nonNegativeInt');
     assertBoolean(modeObj, 'screamsAllowed', modePath);
     assertNumber(modeObj, 'waterRefillStartHour', modePath, 'hour');
     if (modeName !== 'single' || 'roommateSleepHour' in modeObj) {
       assertNumber(modeObj, 'roommateSleepHour', modePath, 'hour');
     }
+    assertNumber(modeObj, 'mistakePenalty', modePath, 'nonNegativeInt');
     assertNumber(modeObj, 'payoffBonus', modePath, 'number', true);
+  }
+
+  // player (Milestone 4)
+  const player = assertObject(root.player, 'tuning.player');
+  assertNoUnknownKeys(
+    player,
+    [
+      'startSection',
+      'baseStepRealSeconds',
+      'walkSpeedMultiplier',
+      'runSpeedMultiplier',
+      'crouchSpeedMultiplier',
+    ],
+    'tuning.player'
+  );
+  assertString(player, 'startSection', 'tuning.player');
+  assertNumber(player, 'baseStepRealSeconds', 'tuning.player', 'positive');
+  assertNumber(player, 'walkSpeedMultiplier', 'tuning.player', 'positive');
+  assertNumber(player, 'runSpeedMultiplier', 'tuning.player', 'positive');
+  assertNumber(player, 'crouchSpeedMultiplier', 'tuning.player', 'positive');
+
+  // roommates (Milestone 4)
+  const roommates = assertObject(root.roommates, 'tuning.roommates');
+  assertNoUnknownKeys(
+    roommates,
+    ['moveRollIntervalInGameMinutes', 'suiteExitCueRealSeconds'],
+    'tuning.roommates'
+  );
+  assertNumber(roommates, 'moveRollIntervalInGameMinutes', 'tuning.roommates', 'positive');
+  assertNumber(roommates, 'suiteExitCueRealSeconds', 'tuning.roommates', 'positive');
+
+  // doors (Milestone 4)
+  const doors = assertObject(root.doors, 'tuning.doors');
+  assertNoUnknownKeys(doors, ['defaultSuiteDoorState'], 'tuning.doors');
+  const suiteDoorDefault = assertString(doors, 'defaultSuiteDoorState', 'tuning.doors');
+  if (
+    suiteDoorDefault !== 'closed' &&
+    suiteDoorDefault !== 'open' &&
+    suiteDoorDefault !== 'unlocked'
+  ) {
+    throw new Error(
+      `Config validation failed: "tuning.doors.defaultSuiteDoorState" must be closed, open, or unlocked (got "${suiteDoorDefault}").`
+    );
+  }
+
+  // windows (Milestone 4)
+  const windows = assertObject(root.windows, 'tuning.windows');
+  assertNoUnknownKeys(
+    windows,
+    ['defaultDormWindowState', 'defaultCommonRoomWindowState'],
+    'tuning.windows'
+  );
+  for (const winKey of ['defaultDormWindowState', 'defaultCommonRoomWindowState'] as const) {
+    const winVal = assertString(windows, winKey, 'tuning.windows');
+    if (winVal !== 'open' && winVal !== 'locked' && winVal !== 'unraveling') {
+      throw new Error(
+        `Config validation failed: "tuning.windows.${winKey}" must be open, locked, or unraveling (got "${winVal}").`
+      );
+    }
   }
 
   // screams
   const screams = assertObject(root.screams, 'tuning.screams');
   assertNoUnknownKeys(
     screams,
-    [
-      'totalBudget',
-      'gameOverOnAttempt',
-      'successCurvePercent',
-      'roommateWakeDurationInGameMinutes',
-    ],
+    ['totalBudget', 'gameOverOnAttempt', 'successCurvePercent', 'roommateWakeDurationInGameMinutes'],
     'tuning.screams'
   );
-  assertNumber(screams, 'totalBudget', 'tuning.screams', 'nonNegativeInt');
+  assertNumber(screams, 'totalBudget', 'tuning.screams', 'positiveInt');
   assertNumber(screams, 'gameOverOnAttempt', 'tuning.screams', 'positiveInt');
   assertNumber(screams, 'roommateWakeDurationInGameMinutes', 'tuning.screams', 'positive');
-
-  if (!Array.isArray(screams.successCurvePercent) || screams.successCurvePercent.length === 0) {
+  if (
+    !Array.isArray(screams.successCurvePercent) ||
+    screams.successCurvePercent.length === 0 ||
+    !screams.successCurvePercent.every(
+      (entry) => typeof entry === 'number' && Number.isFinite(entry) && entry >= 0 && entry <= 100
+    )
+  ) {
     throw new Error(
-      'Config validation failed: "tuning.screams.successCurvePercent" must be a non-empty array.'
+      'Config validation failed: "tuning.screams.successCurvePercent" must be a non-empty array of percentages (0..100).'
     );
   }
-  screams.successCurvePercent.forEach((val, idx) => {
-    if (typeof val !== 'number' || Number.isNaN(val) || val < 0 || val > 100) {
-      throw new Error(
-        `Config validation failed: "tuning.screams.successCurvePercent[${idx}]" must be in [0, 100] (got ${val}).`
-      );
-    }
-  });
 
   // entities
   const entities = assertObject(root.entities, 'tuning.entities');
@@ -666,7 +745,7 @@ export function validateTuning(raw: unknown): TuningConfig {
   assertNumber(reaper, 'startNight', 'tuning.entities.reaper', 'positiveInt');
   assertNumber(reaper, 'spawnCheckIntervalInGameHours', 'tuning.entities.reaper', 'positive');
   assertNumber(reaper, 'spawnChanceBasePercent', 'tuning.entities.reaper', 'percent');
-  assertNumber(reaper, 'crouchSpeedMultiplier', 'tuning.entities.reaper', 'probability');
+  assertNumber(reaper, 'crouchSpeedMultiplier', 'tuning.entities.reaper', 'positive');
   assertNumber(reaper, 'walkingAlarmFadeRealSeconds', 'tuning.entities.reaper', 'positive');
   assertNumber(reaper, 'suiteDoorUnlockChancePercent', 'tuning.entities.reaper', 'percent');
   assertNumber(reaper, 'disguiseSpeed', 'tuning.entities.reaper', 'positive', true);
@@ -716,7 +795,11 @@ export function validateTuning(raw: unknown): TuningConfig {
   const lights = assertObject(root.lights, 'tuning.lights');
   assertNoUnknownKeys(
     lights,
-    ['budgetRealMinutesPerNight', 'budgetInGameMinutesPerNight', 'budgetRealSecondsPerNight'],
+    [
+      'budgetRealMinutesPerNight',
+      'budgetInGameMinutesPerNight',
+      'budgetRealSecondsPerNight',
+    ],
     'tuning.lights'
   );
   assertNumber(lights, 'budgetRealMinutesPerNight', 'tuning.lights', 'positive');
@@ -733,7 +816,7 @@ export function validateTuning(raw: unknown): TuningConfig {
   assertNumber(ra, 'visitChancePercentPerHour', 'tuning.ra', 'percent');
   assertNumber(ra, 'visitStartHour', 'tuning.ra', 'hour');
   assertNumber(ra, 'knockCount', 'tuning.ra', 'positiveInt');
-  assertNumber(ra, 'refusalCap', 'tuning.ra', 'nonNegativeInt');
+  assertNumber(ra, 'refusalCap', 'tuning.ra', 'positiveInt');
 
   return root as unknown as TuningConfig;
 }
@@ -751,11 +834,19 @@ export function validateSections(raw: unknown): SectionsConfig {
   root.sections.forEach((entry, idx) => {
     const path = `sections.sections[${idx}]`;
     const nodeObj = assertObject(entry, path);
-    assertNoUnknownKeys(nodeObj, ['id', 'label', 'adjacent'], path);
+    assertNoUnknownKeys(nodeObj, ['id', 'label', 'playerAccessible', 'adjacent', 'layout'], path);
 
     const id = assertString(nodeObj, 'id', path);
     const label = assertString(nodeObj, 'label', path);
+    const playerAccessible = assertBoolean(nodeObj, 'playerAccessible', path);
     const adjacent = assertStringArray(nodeObj, 'adjacent', path);
+
+    const layoutObj = assertObject(nodeObj.layout, `${path}.layout`);
+    assertNoUnknownKeys(layoutObj, ['x', 'y', 'width', 'height'], `${path}.layout`);
+    const x = assertNumber(layoutObj, 'x', `${path}.layout`, 'nonNegative')!;
+    const y = assertNumber(layoutObj, 'y', `${path}.layout`, 'nonNegative')!;
+    const width = assertNumber(layoutObj, 'width', `${path}.layout`, 'positive')!;
+    const height = assertNumber(layoutObj, 'height', `${path}.layout`, 'positive')!;
 
     if (!id || !/^[a-z0-9-]+$/.test(id)) {
       throw new Error(
@@ -769,7 +860,13 @@ export function validateSections(raw: unknown): SectionsConfig {
       throw new Error(`Config validation failed: duplicate section id "${id}".`);
     }
 
-    byId.set(id, { id, label, adjacent });
+    byId.set(id, {
+      id,
+      label,
+      playerAccessible,
+      adjacent,
+      layout: { x, y, width, height },
+    });
   });
 
   for (const node of byId.values()) {
@@ -777,7 +874,7 @@ export function validateSections(raw: unknown): SectionsConfig {
       const neighbor = byId.get(neighborId);
       if (!neighbor) {
         throw new Error(
-          `Config validation failed: section "${node.id}" references unknown adjacent section "${neighborId}".`
+          `Config validation failed: section "${node.id}" lists unknown adjacent section "${neighborId}".`
         );
       }
       if (!neighbor.adjacent.includes(node.id)) {
@@ -788,7 +885,7 @@ export function validateSections(raw: unknown): SectionsConfig {
     }
   }
 
-  return root as unknown as SectionsConfig;
+  return { sections: [...byId.values()] };
 }
 
 export function validateText(raw: unknown): TextConfig {
@@ -824,17 +921,10 @@ export function validateText(raw: unknown): TextConfig {
 
   const essay = assertObject(root.essay, 'text.essay');
   assertNoUnknownKeys(essay, ['corpus'], 'text.essay');
-  const corpus = assertStringArray(essay, 'corpus', 'text.essay', true);
-  corpus.forEach((sentence, idx) => {
-    if (sentence.trim().length === 0) {
-      throw new Error(`Config validation failed: "text.essay.corpus[${idx}]" cannot be empty.`);
-    }
-    if (!/^[\x20-\x7E]+$/.test(sentence)) {
-      throw new Error(
-        `Config validation failed: "text.essay.corpus[${idx}]" must contain printable ASCII characters only.`
-      );
-    }
-  });
+  const corpus = assertStringArray(essay, 'corpus', 'text.essay');
+  if (corpus.length === 0 || corpus.some((line) => line.trim().length === 0)) {
+    throw new Error('Config validation failed: "text.essay.corpus" must be non-empty strings.');
+  }
 
   return root as unknown as TextConfig;
 }
@@ -848,9 +938,9 @@ export function loadConfig(raw: {
   const sections = validateSections(raw.sections);
   const text = validateText(raw.text);
 
-  if (tuning.screams.successCurvePercent.length !== tuning.time.totalNights) {
+  if (!sections.sections.some((s) => s.id === tuning.player.startSection)) {
     throw new Error(
-      `Config validation failed: "tuning.screams.successCurvePercent" length (${tuning.screams.successCurvePercent.length}) must match "tuning.time.totalNights" (${tuning.time.totalNights}).`
+      `Config validation failed: "tuning.player.startSection" ("${tuning.player.startSection}") does not match any section id.`
     );
   }
 
