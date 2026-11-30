@@ -6,6 +6,7 @@ export type GameMode = 'single' | 'double' | 'triple';
 
 export interface ModeConfig {
   essayWords: number;
+  mistakePenalty: number;
   roommateCount: number;
   screamsAllowed: boolean;
   waterRefillStartHour: number | null;
@@ -74,6 +75,11 @@ export interface TuningConfig {
     mistakePenalty: Record<GameMode, number>;
     sentenceSkipIntervalInGameMinutes: number;
     sentenceSkipIntervalRealSeconds: number;
+  };
+  essay: {
+    turnInHour: number;
+    skipCooldownGameMinutes: number;
+    gradeMax: number;
   };
   modes: Record<GameMode, ModeConfig>;
   screams: {
@@ -166,6 +172,9 @@ export interface TextConfig {
     player: {
       quotaLines: string[];
     };
+  };
+  essay: {
+    corpus: string[];
   };
 }
 
@@ -315,7 +324,12 @@ function assertString(
   return value;
 }
 
-function assertStringArray(obj: Record<string, unknown>, key: string, path: string): string[] {
+function assertStringArray(
+  obj: Record<string, unknown>,
+  key: string,
+  path: string,
+  nonEmpty = false
+): string[] {
   const fullPath = `${path}.${key}`;
   if (!(key in obj)) {
     throw new Error(`Config validation failed: missing required key "${fullPath}".`);
@@ -323,6 +337,9 @@ function assertStringArray(obj: Record<string, unknown>, key: string, path: stri
   const value = obj[key];
   if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) {
     throw new Error(`Config validation failed: "${fullPath}" must be an array of strings.`);
+  }
+  if (nonEmpty && value.length === 0) {
+    throw new Error(`Config validation failed: "${fullPath}" must be a non-empty array.`);
   }
   return value;
 }
@@ -337,6 +354,7 @@ export function validateTuning(raw: unknown): TuningConfig {
       'supplies',
       'prices',
       'economy',
+      'essay',
       'modes',
       'screams',
       'entities',
@@ -492,6 +510,17 @@ export function validateTuning(raw: unknown): TuningConfig {
   assertNumber(mistakePenalty, 'double', 'tuning.economy.mistakePenalty', 'nonNegativeInt');
   assertNumber(mistakePenalty, 'triple', 'tuning.economy.mistakePenalty', 'nonNegativeInt');
 
+  // essay
+  const essay = assertObject(root.essay, 'tuning.essay');
+  assertNoUnknownKeys(
+    essay,
+    ['turnInHour', 'skipCooldownGameMinutes', 'gradeMax'],
+    'tuning.essay'
+  );
+  assertNumber(essay, 'turnInHour', 'tuning.essay', 'hour');
+  assertNumber(essay, 'skipCooldownGameMinutes', 'tuning.essay', 'positive');
+  assertNumber(essay, 'gradeMax', 'tuning.essay', 'positiveInt');
+
   // modes
   const modes = assertObject(root.modes, 'tuning.modes');
   assertNoUnknownKeys(modes, ['single', 'double', 'triple'], 'tuning.modes');
@@ -500,9 +529,17 @@ export function validateTuning(raw: unknown): TuningConfig {
     const modeObj = assertObject(modes[modeName], modePath);
     const allowedKeys =
       modeName === 'single'
-        ? ['essayWords', 'roommateCount', 'screamsAllowed', 'waterRefillStartHour', 'payoffBonus']
+        ? [
+            'essayWords',
+            'mistakePenalty',
+            'roommateCount',
+            'screamsAllowed',
+            'waterRefillStartHour',
+            'payoffBonus',
+          ]
         : [
             'essayWords',
+            'mistakePenalty',
             'roommateCount',
             'screamsAllowed',
             'waterRefillStartHour',
@@ -511,6 +548,7 @@ export function validateTuning(raw: unknown): TuningConfig {
           ];
     assertNoUnknownKeys(modeObj, allowedKeys, modePath);
     assertNumber(modeObj, 'essayWords', modePath, 'positiveInt');
+    assertNumber(modeObj, 'mistakePenalty', modePath, 'positiveInt');
     assertNumber(modeObj, 'roommateCount', modePath, 'nonNegativeInt');
     assertBoolean(modeObj, 'screamsAllowed', modePath);
     assertNumber(modeObj, 'waterRefillStartHour', modePath, 'hour', true);
@@ -741,7 +779,7 @@ export function validateSections(raw: unknown): SectionsConfig {
 
 export function validateText(raw: unknown): TextConfig {
   const root = assertObject(raw, 'text');
-  assertNoUnknownKeys(root, ['lines', 'endings', 'characters'], 'text');
+  assertNoUnknownKeys(root, ['lines', 'endings', 'characters', 'essay'], 'text');
 
   const lines = assertObject(root.lines, 'text.lines');
   assertNoUnknownKeys(lines, ['characterExamples'], 'text.lines');
@@ -769,6 +807,20 @@ export function validateText(raw: unknown): TextConfig {
   const player = assertObject(characters.player, 'text.characters.player');
   assertNoUnknownKeys(player, ['quotaLines'], 'text.characters.player');
   assertStringArray(player, 'quotaLines', 'text.characters.player');
+
+  const essay = assertObject(root.essay, 'text.essay');
+  assertNoUnknownKeys(essay, ['corpus'], 'text.essay');
+  const corpus = assertStringArray(essay, 'corpus', 'text.essay', true);
+  corpus.forEach((sentence, idx) => {
+    if (sentence.trim().length === 0) {
+      throw new Error(`Config validation failed: "text.essay.corpus[${idx}]" cannot be empty.`);
+    }
+    if (!/^[\x20-\x7E]+$/.test(sentence)) {
+      throw new Error(
+        `Config validation failed: "text.essay.corpus[${idx}]" must contain printable ASCII characters only.`
+      );
+    }
+  });
 
   return root as unknown as TextConfig;
 }
