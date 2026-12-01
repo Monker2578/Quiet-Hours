@@ -158,6 +158,17 @@ export interface TuningConfig {
     openDurationInGameMinutes: number;
     openDurationRealSeconds: number;
     blurRecoveryRate: number | null;
+    sections: string[];
+    recoveryRealSeconds: number;
+    sanityRestoredOnRecovery: number;
+  };
+  hallucinations: {
+    maxBlurPx: number;
+    pulseRateHz: number;
+  };
+  audio: {
+    enabledByDefault: boolean;
+    masterVolume: number;
   };
   lights: {
     budgetRealMinutesPerNight: number;
@@ -450,6 +461,8 @@ export function validateTuning(raw: unknown): TuningConfig {
       'screams',
       'entities',
       'ventilation',
+      'hallucinations',
+      'audio',
       'lights',
       'ra',
       'footsteps',
@@ -862,6 +875,9 @@ export function validateTuning(raw: unknown): TuningConfig {
       'openDurationInGameMinutes',
       'openDurationRealSeconds',
       'blurRecoveryRate',
+      'sections',
+      'recoveryRealSeconds',
+      'sanityRestoredOnRecovery',
     ],
     'tuning.ventilation'
   );
@@ -869,6 +885,33 @@ export function validateTuning(raw: unknown): TuningConfig {
   assertNumber(ventilation, 'openDurationInGameMinutes', 'tuning.ventilation', 'positive');
   assertNumber(ventilation, 'openDurationRealSeconds', 'tuning.ventilation', 'positive');
   assertNumber(ventilation, 'blurRecoveryRate', 'tuning.ventilation', 'positive', true);
+  if (!Array.isArray(ventilation.sections) || ventilation.sections.length === 0) {
+    throw new Error('Config validation failed: "tuning.ventilation.sections" must be a non-empty array.');
+  }
+  for (let i = 0; i < ventilation.sections.length; i += 1) {
+    if (typeof ventilation.sections[i] !== 'string' || ventilation.sections[i].trim() === '') {
+      throw new Error(
+        `Config validation failed: "tuning.ventilation.sections[${i}]" must be a non-empty string.`
+      );
+    }
+  }
+  assertNumber(ventilation, 'recoveryRealSeconds', 'tuning.ventilation', 'positive');
+  assertNumber(ventilation, 'sanityRestoredOnRecovery', 'tuning.ventilation', 'positive');
+
+  // hallucinations
+  const hallucinations = assertObject(root.hallucinations, 'tuning.hallucinations');
+  assertNoUnknownKeys(hallucinations, ['maxBlurPx', 'pulseRateHz'], 'tuning.hallucinations');
+  assertNumber(hallucinations, 'maxBlurPx', 'tuning.hallucinations', 'nonNegative');
+  assertNumber(hallucinations, 'pulseRateHz', 'tuning.hallucinations', 'positive');
+
+  // audio
+  const audio = assertObject(root.audio, 'tuning.audio');
+  assertNoUnknownKeys(audio, ['enabledByDefault', 'masterVolume'], 'tuning.audio');
+  assertBoolean(audio, 'enabledByDefault', 'tuning.audio');
+  const masterVolume = assertNumber(audio, 'masterVolume', 'tuning.audio', 'nonNegative')!;
+  if (masterVolume > 1) {
+    throw new Error('Config validation failed: "tuning.audio.masterVolume" must be <= 1.');
+  }
 
   // lights
   const lights = assertObject(root.lights, 'tuning.lights');
