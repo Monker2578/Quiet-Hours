@@ -1,6 +1,7 @@
 import { config as defaultConfig, type GameConfig } from '../core/config';
-import { gameEvents, type EventBus } from '../core/events';
+import { gameEvents, type EntityId, type EventBus } from '../core/events';
 import { nextInt, type Rng } from '../core/rng';
+import type { EncounterManager } from '../encounters/encounterManager';
 import type { GameState, RoommateState } from '../state/gameState';
 import { buildSectionGraph, type SectionGraph, type SectionId } from '../world/map';
 
@@ -25,6 +26,10 @@ export function handleRoommateSleepHour(
   state: GameState,
   bus: EventBus = gameEvents
 ): void {
+  if (state.nightState.roommateWakeRemainingGameMinutes > 0) {
+    return;
+  }
+
   for (const roommate of state.roommates) {
     if (roommate.role === 'sleeper' && roommate.state !== 'asleep') {
       roommate.location = COMMON_ROOM_SECTION;
@@ -96,16 +101,25 @@ export function rollRoommateMovement(
 }
 
 /**
- * Advances real-time countdowns for roommates exiting the suite.
+ * Advances real-time countdowns for roommates exiting the suite and scream wake timers.
  */
 export function updateRoommates(
   state: GameState,
   deltaRealSeconds: number,
-  bus: EventBus = gameEvents
+  bus: EventBus = gameEvents,
+  cfg: GameConfig = defaultConfig
 ): void {
   if (!Number.isFinite(deltaRealSeconds) || deltaRealSeconds < 0) {
     throw new Error(
       `deltaRealSeconds must be a non-negative finite number (got ${deltaRealSeconds}).`
+    );
+  }
+
+  if (state.nightState.roommateWakeRemainingGameMinutes > 0) {
+    const deltaGameMinutes = deltaRealSeconds / cfg.tuning.time.realSecondsPerInGameMinute;
+    state.nightState.roommateWakeRemainingGameMinutes = Math.max(
+      0,
+      state.nightState.roommateWakeRemainingGameMinutes - deltaGameMinutes
     );
   }
 
@@ -135,4 +149,127 @@ export function getRoommatesInSection(
   section: SectionId
 ): RoommateState[] {
   return state.roommates.filter((r) => r.location === section);
+}
+
+/**
+ * Wakes all roommates for `durationGameMinutes` (e.g. after a successful scream).
+ */
+export function wakeRoommates(
+  state: GameState,
+  durationGameMinutes: number,
+  inGameMinute: number,
+  bus: EventBus = gameEvents
+): string[] {
+  if (state.roommates.length === 0) {
+    return [];
+  }
+
+  state.nightState.roommateWakeRemainingGameMinutes = Math.max(
+    state.nightState.roommateWakeRemainingGameMinutes,
+    durationGameMinutes
+  );
+
+  const wokenIds: string[] = [];
+  for (const roommate of state.roommates) {
+    roommate.state = 'awake';
+    wokenIds.push(roommate.id);
+  }
+
+  bus.emit('roommatesWoken', {
+    roommateIds: wokenIds,
+    wakeDurationGameMinutes: state.nightState.roommateWakeRemainingGameMinutes,
+    inGameMinute,
+  });
+
+  return wokenIds;
+}
+
+export interface RoommateContactTarget {
+  onRoommateContact(state: GameState, events: EventBus, inGameMinute: number, cfg?: GameConfig): void;
+}
+
+export type EntityRegistry = Partial<Record<EntityId, RoommateContactTarget>>;
+
+function isEntityActiveInSection(
+  state: GameState,
+  entityId: EntityId,
+  section: SectionId,
+  cfg: GameConfig
+): boolean {
+  switch (entityId) {
+    case 'bed':
+      return (
+        state.nightState.bed.state === 'active' &&
+        section === cfg.tuning.entities.bed.section
+      );
+    case 'reaper':
+      return (
+        (state.nightState.reaper.state === 'active' ||
+          state.nightState.reaper.state === 'alarm') &&
+        state.nightState.reaper.section === section
+      );
+    case 'knocker':
+      return (
+        (state.nightState.knocker.state === 'knocking' ||
+          state.nightState.knocker.state === 'unraveling' ||
+          state.nightState.knocker.state === 'active') &&
+        state.nightState.knocker.windowSection === section
+      );
+    case 'stalker':
+      return (
+        (state.nightState.stalker.state === 'hidden' ||
+          state.nightState.stalker.state === 'visible') &&
+        state.nightState.stalker.section === section
+      );
+  }
+}
+
+/**
+ * Checks if any awake roommate occupies the same section as an active entity.
+ * Invokes `onRoommateContact()` on the entity, voids any active encounter, and emits `entityDestroyedByRoommate`.
+ */
+export function resolveRoommateEntityContact(
+  state: GameState,
+  entities: EntityRegistry,
+  encounterManager: EncounterManager,
+  inGameMinute: number,
+  bus: EventBus = gameEvents,
+  cfg: GameConfig = defaultConfig
+): EntityId[] {
+  const destroyed: EntityId[] = [];
+  const entityIds: EntityId[] = ['bed', 'reaper', 'knocker', 'stalker'];
+
+  for (const roommate of state.roommates) {
+    if (roommate.state !== 'awake') {
+      continue;
+    }
+
+    for (const entityId of entityIds) {
+      const entity = entities[entityId];
+      if (!entity) {
+        continue;
+      }
+
+      if (!isEntityActiveInSection(state, entityId, roommate.location, cfg)) {
+        continue;
+      }
+
+      entity.onRoommateContact(state, bus, inGameMinute, cfg);
+
+      if (encounterManager.getActiveEntity() === entityId) {
+        encounterManager.endEncounter(entityId, 'dismissed', inGameMinute);
+      }
+
+      bus.emit('entityDestroyedByRoommate', {
+        entityId,
+        roommateId: roommate.id,
+        section: roommate.location,
+        inGameMinute,
+      });
+
+      destroyed.push(entityId);
+    }
+  }
+
+  return destroyed;
 }
