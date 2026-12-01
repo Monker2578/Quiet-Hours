@@ -177,6 +177,13 @@
     "visitChancePercentPerHour": 20,
     "visitStartHour": 23,
     "knockCount": 3,
-    "refusalCap": 3
+    "refusalCap": 3,
+    "responseWindowRealSeconds": 15,
+    "disguiseChancePercent": 35
+  },
+  "footsteps": {
+    "cueDurationRealSeconds": 4,
+    "adjacentHearingRange": 1,
+    "crouchSuppressesPlayerFootsteps": true
   }
 }
