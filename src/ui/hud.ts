@@ -50,7 +50,22 @@ export function mountHud(
   const creditsEl = document.createElement('span');
   creditsEl.id = 'hud-credits';
 
-  bar.append(sectionEl, lightsEl, timeEl, nightEl, sanityEl, creditsEl);
+  const bedEl = document.createElement('span');
+  bedEl.id = 'hud-bed';
+
+  const encounterEl = document.createElement('span');
+  encounterEl.id = 'hud-encounter';
+
+  bar.append(
+    sectionEl,
+    lightsEl,
+    timeEl,
+    nightEl,
+    sanityEl,
+    creditsEl,
+    bedEl,
+    encounterEl
+  );
   host.appendChild(bar);
 
   const render = (): void => {
@@ -62,12 +77,25 @@ export function mountHud(
       ? ` -> ${graph.getSection(state.player.transition.to).label}`
       : '';
 
+    const currentMinute = clock.getWholeInGameMinutes();
+    const bed = state.nightState.bed;
+    let bedLabel = `Bed: ${bed.state}`;
+    if (bed.state === 'resolved' && bed.cooldownUntilInGameMinute !== null) {
+      const minsLeft = Math.max(0, bed.cooldownUntilInGameMinute - currentMinute);
+      bedLabel = `Bed: cooldown (${minsLeft}m left)`;
+    }
+
+    const activeEntity = state.nightState.encounter.activeEntity;
+    const encounterLabel = activeEntity ? `Encounter: ${activeEntity} (2x drain)` : 'Encounter: none';
+
     sectionEl.textContent = `Room: ${sectionLabel}${transitNote}`;
     lightsEl.textContent = `Lights: ${state.lights ? 'ON' : 'OFF'} (${lightsSeconds}s left)`;
     timeEl.textContent = `Time: ${formatClock(clock.getCurrentHour(), clock.getCurrentMinuteOfHour())}`;
     nightEl.textContent = `Night: ${state.night}/${cfg.tuning.time.totalNights} (${state.mode})`;
     sanityEl.textContent = `Sanity: ${state.nightState.sanity}/${cfg.tuning.sanity.max}`;
     creditsEl.textContent = `Credits: ${state.credits}`;
+    bedEl.textContent = bedLabel;
+    encounterEl.textContent = encounterLabel;
   };
 
   render();

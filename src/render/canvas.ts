@@ -1,6 +1,13 @@
 import { config as defaultConfig, type GameConfig, type SectionNode } from '../core/config';
+import type { QuickTimeSnapshot } from '../encounters/quickTime';
+import { formatKeyLabel } from '../input/keys';
 import type { GameState } from '../state/gameState';
 import { isClosed } from '../world/windows';
+
+export interface RenderContextExtras {
+  quickTime?: QuickTimeSnapshot;
+  quickTimeKeyCode?: string;
+}
 
 export interface WorldSkin {
   render(
@@ -8,7 +15,8 @@ export interface WorldSkin {
     width: number,
     height: number,
     state: Readonly<GameState>,
-    cfg: GameConfig
+    cfg: GameConfig,
+    extras?: RenderContextExtras
   ): void;
 }
 
@@ -21,7 +29,7 @@ function getSectionCenter(section: SectionNode): { x: number; y: number } {
 
 export function createPlaceholderWorldSkin(): WorldSkin {
   return {
-    render(ctx, width, height, state, cfg) {
+    render(ctx, width, height, state, cfg, extras) {
       ctx.clearRect(0, 0, width, height);
 
       // Background
@@ -86,7 +94,7 @@ export function createPlaceholderWorldSkin(): WorldSkin {
         }
       }
 
-      // 3. Draw Suite Door between Dorm and North Hallway (D5)
+      // 3. Draw Suite Door between Dorm and North Hallway
       const dorm = byId.get('dorm');
       const northHall = byId.get('north-hallway');
       if (dorm && northHall) {
@@ -101,8 +109,12 @@ export function createPlaceholderWorldSkin(): WorldSkin {
         ctx.fillText(`Door: ${state.suiteDoor.toUpperCase()}`, doorX - 34, doorY - 18);
       }
 
-      // 4. Draw Windows (Dorm and Common Room — D11)
-      const drawWindowBadge = (sectionId: string, label: string, winState: typeof state.windows.dorm) => {
+      // 4. Draw Windows (Dorm and Common Room)
+      const drawWindowBadge = (
+        sectionId: string,
+        label: string,
+        winState: typeof state.windows.dorm
+      ) => {
         const sec = byId.get(sectionId);
         if (!sec) return;
         const closed = isClosed(winState);
@@ -123,7 +135,23 @@ export function createPlaceholderWorldSkin(): WorldSkin {
       drawWindowBadge('dorm', 'Win', state.windows.dorm);
       drawWindowBadge('common-room', 'Win', state.windows.commonRoom);
 
-      // 5. Draw Roommates
+      // 5. Draw Bed Entity Placeholder in Dorm when active (G5-12)
+      const bedSection = byId.get(cfg.tuning.entities.bed.section);
+      if (bedSection && state.nightState.bed.state === 'active') {
+        const bx = bedSection.layout.x + bedSection.layout.width - 54;
+        const by = bedSection.layout.y + 14;
+        ctx.fillStyle = '#c0392b';
+        ctx.fillRect(bx, by, 44, 24);
+        ctx.strokeStyle = '#ff7675';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(bx, by, 44, 24);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 10px monospace';
+        ctx.fillText('BED!', bx + 9, by + 15);
+      }
+
+      // 6. Draw Roommates
       state.roommates.forEach((rm, index) => {
         const sec = byId.get(rm.location);
         if (!sec) return;
@@ -147,7 +175,7 @@ export function createPlaceholderWorldSkin(): WorldSkin {
         ctx.fillText(tag, rx - 24, ry + 20);
       });
 
-      // 6. Draw Player token (interpolated if moving between sections)
+      // 7. Draw Player token (interpolated if moving between sections)
       const currentSec = byId.get(state.player.location);
       if (currentSec) {
         let px = getSectionCenter(currentSec).x - 24;
@@ -178,12 +206,44 @@ export function createPlaceholderWorldSkin(): WorldSkin {
         const stance = state.player.crouching ? ' [CROUCH]' : state.player.running ? ' [RUN]' : '';
         ctx.fillText(`YOU${stance}`, px - 18, py - 14);
       }
+
+      // 8. Draw Quick-Time Event Prompt Overlay when active (G5-12)
+      const qt = extras?.quickTime;
+      if (qt && qt.active) {
+        const keyLabel = formatKeyLabel(extras?.quickTimeKeyCode ?? 'KeyE');
+        const boxW = 340;
+        const boxH = 74;
+        const boxX = (width - boxW) / 2;
+        const boxY = height - boxH - 16;
+
+        ctx.fillStyle = 'rgba(20, 8, 12, 0.92)';
+        ctx.fillRect(boxX, boxY, boxW, boxH);
+        ctx.strokeStyle = '#ff4d6d';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(boxX, boxY, boxW, boxH);
+
+        ctx.fillStyle = '#ffccd5';
+        ctx.font = 'bold 14px monospace';
+        ctx.fillText(
+          `RESIST ${String(qt.entityId).toUpperCase()}! Press [${keyLabel}]`,
+          boxX + 16,
+          boxY + 26
+        );
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '13px monospace';
+        ctx.fillText(
+          `Presses: ${qt.presses}/${qt.pressesRequired}  |  Time: ${qt.remainingRealSeconds.toFixed(1)}s`,
+          boxX + 16,
+          boxY + 50
+        );
+      }
     },
   };
 }
 
 export interface WorldCanvasView {
-  render(state: Readonly<GameState>): void;
+  render(state: Readonly<GameState>, extras?: RenderContextExtras): void;
   setSkin(skin: WorldSkin): void;
   destroy(): void;
 }
@@ -212,8 +272,8 @@ export function mountWorldCanvas(
   host.appendChild(canvas);
 
   return {
-    render(state: Readonly<GameState>): void {
-      skin.render(ctx, canvas.width, canvas.height, state, cfg);
+    render(state: Readonly<GameState>, extras?: RenderContextExtras): void {
+      skin.render(ctx, canvas.width, canvas.height, state, cfg, extras);
     },
     setSkin(nextSkin: WorldSkin): void {
       skin = nextSkin;
