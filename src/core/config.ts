@@ -717,15 +717,16 @@ export function validateTuning(raw: unknown): TuningConfig {
   assertNumber(screams, 'totalBudget', 'tuning.screams', 'positiveInt');
   assertNumber(screams, 'gameOverOnAttempt', 'tuning.screams', 'positiveInt');
   assertNumber(screams, 'roommateWakeDurationInGameMinutes', 'tuning.screams', 'positive');
+  const expectedNights = (root.time as Record<string, unknown>).totalNights;
   if (
     !Array.isArray(screams.successCurvePercent) ||
-    screams.successCurvePercent.length === 0 ||
+    screams.successCurvePercent.length !== expectedNights ||
     !screams.successCurvePercent.every(
       (entry) => typeof entry === 'number' && Number.isFinite(entry) && entry >= 0 && entry <= 100
     )
   ) {
     throw new Error(
-      'Config validation failed: "tuning.screams.successCurvePercent" must be a non-empty array of percentages (0..100).'
+      `Config validation failed: "tuning.screams.successCurvePercent" must be an array of ${String(expectedNights)} percentages (0..100).`
     );
   }
 

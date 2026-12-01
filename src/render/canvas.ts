@@ -272,12 +272,15 @@ export function createPlaceholderWorldSkin(): WorldSkin {
 
         ctx.fillStyle = '#ffffff';
         ctx.font = '10px monospace';
+        const wakeLeft = state.nightState.roommateWakeRemainingGameMinutes;
         const tag =
           rm.state === 'asleep'
             ? `${rm.label} (ZZZ)`
             : rm.pendingExitTo
               ? `${rm.label} (Cue ${Math.ceil(rm.exitCueRemainingRealSeconds)}s)`
-              : rm.label;
+              : wakeLeft > 0
+                ? `${rm.label} (Woken ${Math.ceil(wakeLeft)}m)`
+                : rm.label;
         ctx.fillText(tag, rx - 24, ry + 20);
       });
 

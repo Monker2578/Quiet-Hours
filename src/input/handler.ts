@@ -14,6 +14,7 @@ export interface InputActionCallbacks {
   onQuickTimePress?(): void;
   onAcceptRaVisit?(): void;
   onRefuseRaVisit?(): void;
+  onScream?(): void;
 }
 
 /**
@@ -67,6 +68,9 @@ export function attachInputHandler(
       event.preventDefault();
       if (code === keybinds.getKeyFor('quickTimePress')) {
         callbacks.onQuickTimePress?.();
+      } else if (code === keybinds.getKeyFor('scream')) {
+        event.preventDefault();
+        callbacks.onScream?.();
       }
       return;
     }
@@ -118,6 +122,10 @@ export function attachInputHandler(
       case 'refuseRaVisit':
         event.preventDefault();
         callbacks.onRefuseRaVisit?.();
+        break;
+      case 'scream':
+        event.preventDefault();
+        callbacks.onScream?.();
         break;
       case 'quickTimePress':
         break;

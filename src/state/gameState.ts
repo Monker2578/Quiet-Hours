@@ -130,7 +130,7 @@ export function createGameState(
       smallBottle: 0,
       bigBottle: 0,
     },
-    screamsLeft: cfg.tuning.screams.totalBudget,
+    screamsLeft: cfg.tuning.modes[mode].screamsAllowed ? cfg.tuning.screams.totalBudget : 0,
     raRefusals: 0,
     player: createInitialPlayer(cfg),
     roommates: createInitialRoommates(mode),
