@@ -43,6 +43,25 @@ export interface RaVisitState {
   resolvedThisHour: boolean;
 }
 
+export type KnockerLifecycleState = 'idle' | 'knocking' | 'unraveling' | 'active' | 'resolved';
+
+export interface KnockerState {
+  state: KnockerLifecycleState;
+  windowSection: 'dorm' | 'common-room' | null;
+  remainingPhaseSeconds: number;
+  cooldownUntilInGameMinute: number | null;
+}
+
+export type StalkerLifecycleState = 'idle' | 'hidden' | 'visible' | 'resolved';
+
+export interface StalkerState {
+  state: StalkerLifecycleState;
+  section: SectionId | null;
+  hitsLanded: number;
+  remainingWindowSeconds: number;
+  cooldownUntilInGameMinute: number | null;
+}
+
 export interface FootstepCue {
   source: FootstepSource;
   section: SectionId;
@@ -65,6 +84,8 @@ export interface NightState {
   bed: BedState;
   encounter: EncounterState;
   reaper: ReaperState;
+  knocker: KnockerState;
+  stalker: StalkerState;
   ra: RaVisitState;
   footsteps: FootstepCue[];
 }
@@ -102,6 +123,19 @@ export function createNightState(cfg: GameConfig = defaultConfig): NightState {
       state: 'idle',
       section: null,
       alarmRemainingRealSeconds: 0,
+      cooldownUntilInGameMinute: null,
+    },
+    knocker: {
+      state: 'idle',
+      windowSection: null,
+      remainingPhaseSeconds: 0,
+      cooldownUntilInGameMinute: null,
+    },
+    stalker: {
+      state: 'idle',
+      section: null,
+      hitsLanded: 0,
+      remainingWindowSeconds: 0,
       cooldownUntilInGameMinute: null,
     },
     ra: {

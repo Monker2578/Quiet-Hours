@@ -186,6 +186,42 @@ export interface GameEventMap {
     section: SectionId;
     inGameMinute: number;
   };
+
+  // Milestone 7: Window Knocker and Kitchen Stalker
+  knockerStarted: {
+    window: WindowId;
+    section: 'dorm' | 'common-room';
+    inGameMinute: number;
+  };
+  windowUnraveling: {
+    window: WindowId;
+    section: 'dorm' | 'common-room';
+    inGameMinute: number;
+  };
+  knockerBreached: {
+    window: WindowId;
+    section: 'dorm' | 'common-room';
+    inGameMinute: number;
+  };
+  stalkerSpawned: {
+    section: SectionId;
+    inGameMinute: number;
+  };
+  stalkerRevealed: {
+    section: SectionId;
+    hitsLanded: number;
+    inGameMinute: number;
+  };
+  stalkerHit: {
+    section: SectionId;
+    hitsLanded: number;
+    hitsRequired: number;
+    inGameMinute: number;
+  };
+  stalkerRepelled: {
+    section: SectionId;
+    inGameMinute: number;
+  };
 }
 
 export type GameEventName = keyof GameEventMap;
