@@ -88,6 +88,7 @@ export interface NightState {
   stalker: StalkerState;
   ra: RaVisitState;
   footsteps: FootstepCue[];
+  roommateWakeRemainingGameMinutes: number;
 }
 
 export function createNightState(cfg: GameConfig = defaultConfig): NightState {
@@ -145,5 +146,6 @@ export function createNightState(cfg: GameConfig = defaultConfig): NightState {
       resolvedThisHour: false,
     },
     footsteps: [],
+    roommateWakeRemainingGameMinutes: 0,
   };
 }

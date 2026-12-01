@@ -222,6 +222,37 @@ export interface GameEventMap {
     section: SectionId;
     inGameMinute: number;
   };
+
+  // Milestone 8: Screams and Roommates
+  screamAttempted: {
+    night: number;
+    screamsLeft: number;
+    chancePercent: number;
+    inGameMinute: number;
+  };
+  screamSucceeded: {
+    night: number;
+    screamsLeft: number;
+    wakeDurationGameMinutes: number;
+    voidedEntity: EntityId | null;
+    inGameMinute: number;
+  };
+  screamFailed: {
+    night: number;
+    screamsLeft: number;
+    inGameMinute: number;
+  };
+  roommatesWoken: {
+    roommateIds: string[];
+    wakeDurationGameMinutes: number;
+    inGameMinute: number;
+  };
+  entityDestroyedByRoommate: {
+    entityId: EntityId;
+    roommateId: string;
+    section: SectionId;
+    inGameMinute: number;
+  };
 }
 
 export type GameEventName = keyof GameEventMap;
