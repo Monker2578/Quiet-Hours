@@ -28,6 +28,14 @@ export function setWindowState(
   return true;
 }
 
+export function sectionToWindowId(section: 'dorm' | 'common-room'): WindowId {
+  return section === 'dorm' ? 'dorm' : 'commonRoom';
+}
+
+export function windowIdToSection(window: WindowId): 'dorm' | 'common-room' {
+  return window === 'dorm' ? 'dorm' : 'common-room';
+}
+
 /**
  * Toggles a window between 'open' and 'locked' (D11).
  */

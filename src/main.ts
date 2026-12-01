@@ -6,7 +6,9 @@ import { createRng } from './core/rng';
 import { createEncounterManager } from './encounters/encounterManager';
 import { createQuickTimeController } from './encounters/quickTime';
 import { createBedEntity } from './entities/bed';
+import { createKnockerController } from './entities/knocker';
 import { createReaperController } from './entities/reaper';
+import { createStalkerController } from './entities/stalker';
 import { attachInputHandler, resolveAdjacentByDirection } from './input/handler';
 import {
   createKeybindStore,
@@ -129,6 +131,18 @@ function mount(): void {
     events: gameEvents,
     rng,
   });
+  let knocker = createKnockerController({
+    encounterManager,
+    cfg: config,
+    events: gameEvents,
+    rng,
+  });
+  let stalker = createStalkerController({
+    encounterManager,
+    cfg: config,
+    events: gameEvents,
+    rng,
+  });
   let ra = createRaController({
     state,
     footsteps,
@@ -136,7 +150,7 @@ function mount(): void {
     events: gameEvents,
     rng,
   });
-  let scheduler = createScheduler({ state, bed, reaper, ra, cfg: config });
+  let scheduler = createScheduler({ state, bed, reaper, knocker, stalker, ra, cfg: config });
   let isGameOver = false;
 
   registerEconomyListeners(state, config, gameEvents);
@@ -196,6 +210,18 @@ function mount(): void {
       events: gameEvents,
       rng,
     });
+    knocker = createKnockerController({
+      encounterManager,
+      cfg: config,
+      events: gameEvents,
+      rng,
+    });
+    stalker = createStalkerController({
+      encounterManager,
+      cfg: config,
+      events: gameEvents,
+      rng,
+    });
     ra = createRaController({
       state,
       footsteps,
@@ -203,7 +229,7 @@ function mount(): void {
       events: gameEvents,
       rng,
     });
-    scheduler = createScheduler({ state, bed, reaper, ra, cfg: config });
+    scheduler = createScheduler({ state, bed, reaper, knocker, stalker, ra, cfg: config });
     essayState = createEssayState(mode, createRng(RUN_SEED), config);
     essayScreen.openInSection(state.player.location);
     essayScreen.render(essayState);
@@ -293,6 +319,11 @@ function mount(): void {
     if (loc === 'north-hallway') {
       toggleSuiteDoor(state, gameEvents);
       return;
+    }
+    if (loc === 'kitchen') {
+      if (stalker.wardHit(state, clock.getWholeInGameMinutes())) {
+        return;
+      }
     }
     statusLine.textContent = `Nothing to interact with in ${graph.getSection(loc).label}.`;
   };
@@ -545,6 +576,8 @@ function mount(): void {
       const wholeMinute = clock.getWholeInGameMinutes();
       footsteps.tick(deltaRealSeconds);
       reaper.tick(state, deltaRealSeconds, wholeMinute);
+      knocker.tick(state, deltaRealSeconds, wholeMinute);
+      stalker.tick(state, deltaRealSeconds, wholeMinute);
       ra.tick(deltaRealSeconds, wholeMinute);
       const rollInterval = config.tuning.roommates.moveRollIntervalInGameMinutes;
       if (wholeMinute > 0 && wholeMinute - lastRollMinute >= rollInterval) {
