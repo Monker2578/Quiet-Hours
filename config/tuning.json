@@ -11,7 +11,11 @@
   "sanity": {
     "max": 100,
     "min": 0,
-    "hallucinationThreshold": 0,
+    "thresholds": {
+      "low": 20,
+      "zero": 0
+    },
+    "hallucinationThreshold": 20,
     "sleepResetValue": 100,
     "resumeAfterDeathReset": null,
     "baseDrainAmount": 1,
@@ -27,7 +31,8 @@
       "sanityRestore": 60,
       "gameCap": 5,
       "microwaveInGameMinutes": 3,
-      "dormWaterPourRealSeconds": 10
+      "dormWaterPourInGameSeconds": 10,
+      "waterDrinksCost": 1
     },
     "candy": {
       "sanityRestore": 20,
@@ -53,31 +58,34 @@
     "bigBottle": 50
   },
   "economy": {
+    "startingCredits": 100,
     "payFloor": 100,
     "payCapFromPerformance": 100,
     "maxPayPerNight": 200,
-    "mistakePenalty": {
-      "single": 1,
-      "double": 2,
-      "triple": 2
-    },
     "sentenceSkipIntervalInGameMinutes": 10,
     "sentenceSkipIntervalRealSeconds": 50
+  },
+  "essay": {
+    "turnInHour": 7,
+    "skipCooldownGameMinutes": 10,
+    "gradeMax": 100
   },
   "modes": {
     "single": {
       "essayWords": 1500,
       "roommateCount": 0,
       "screamsAllowed": false,
-      "waterRefillStartHour": null,
+      "waterRefillStartHour": 23,
+      "mistakePenalty": 1,
       "payoffBonus": null
     },
     "double": {
-      "essayWords": 1750,
+      "essayWords": 1800,
       "roommateCount": 1,
       "screamsAllowed": true,
       "waterRefillStartHour": 1,
       "roommateSleepHour": 3,
+      "mistakePenalty": 2,
       "payoffBonus": null
     },
     "triple": {
@@ -86,34 +94,70 @@
       "screamsAllowed": true,
       "waterRefillStartHour": 3,
       "roommateSleepHour": 3,
+      "mistakePenalty": 2,
       "payoffBonus": null
     }
+  },
+  "player": {
+    "startSection": "dorm",
+    "baseStepRealSeconds": 0.6,
+    "walkSpeedMultiplier": 1,
+    "runSpeedMultiplier": 1.8,
+    "crouchSpeedMultiplier": 0.5
+  },
+  "roommates": {
+    "moveRollIntervalInGameMinutes": 3,
+    "suiteExitCueRealSeconds": 10
+  },
+  "doors": {
+    "defaultSuiteDoorState": "closed"
+  },
+  "windows": {
+    "defaultDormWindowState": "locked",
+    "defaultCommonRoomWindowState": "locked"
   },
   "screams": {
     "totalBudget": 10,
     "gameOverOnAttempt": 11,
-    "successCurvePercent": [90, 80, 70, 60, 50],
+    "successCurvePercent": [
+      90,
+      80,
+      70,
+      60,
+      50
+    ],
     "roommateWakeDurationInGameMinutes": 10
   },
   "entities": {
     "quickTimeWindowRealSeconds": 3,
     "bed": {
       "startNight": 1,
-      "spawnCheckIntervalInGameHours": 2,
-      "spawnCheckStartHour": 0,
+      "section": "dorm",
+      "checkTimesInGameMinutes": [
+        60,
+        120,
+        180,
+        240,
+        300,
+        360,
+        420
+      ],
       "spawnChancePercent": 50,
-      "cooldownInGameHours": 2,
-      "quickTimePresses": 8
+      "cooldownInGameMinutes": 60,
+      "quickTime": {
+        "pressesRequired": 8,
+        "windowRealSeconds": 3
+      }
     },
     "stalker": {
-      "startNight": 2,
+      "startNight": 1,
       "spawnCheckIntervalInGameHours": 1,
       "spawnChanceBasePercent": 100,
       "maxHitsBeforeGameOver": 3,
       "quickTimePresses": 8
     },
     "reaper": {
-      "startNight": 3,
+      "startNight": 1,
       "spawnCheckIntervalInGameHours": 1,
       "spawnChanceBasePercent": 100,
       "crouchSpeedMultiplier": 0.5,
@@ -122,8 +166,11 @@
       "disguiseSpeed": null
     },
     "knocker": {
-      "startNight": 3,
-      "enterStartNight": 4,
+      "startNight": 1,
+      "enterStartNight": 1,
+      "night1AllowedWindowSections": [
+        "dorm"
+      ],
       "spawnCheckIntervalInGameHours": 1,
       "spawnChanceBasePercent": 100,
       "warningPhaseRealSeconds": 30,
@@ -136,7 +183,21 @@
     "freshAirIntervalInGameHours": 1,
     "openDurationInGameMinutes": 10,
     "openDurationRealSeconds": 50,
-    "blurRecoveryRate": null
+    "blurRecoveryRate": null,
+    "sections": [
+      "bathroom",
+      "balcony"
+    ],
+    "recoveryRealSeconds": 5,
+    "sanityRestoredOnRecovery": 20
+  },
+  "hallucinations": {
+    "maxBlurPx": 6,
+    "pulseRateHz": 1.5
+  },
+  "audio": {
+    "enabledByDefault": true,
+    "masterVolume": 0.25
   },
   "lights": {
     "budgetRealMinutesPerNight": 10,
@@ -144,9 +205,26 @@
     "budgetRealSecondsPerNight": 600
   },
   "ra": {
+    "startNight": 1,
     "visitChancePercentPerHour": 20,
     "visitStartHour": 23,
     "knockCount": 3,
-    "refusalCap": 3
+    "refusalCap": 3,
+    "responseWindowRealSeconds": 15,
+    "disguiseChancePercent": 35
+  },
+  "footsteps": {
+    "cueDurationRealSeconds": 4,
+    "adjacentHearingRange": 1,
+    "crouchSuppressesPlayerFootsteps": true
+  },
+  "progression": {
+    "resetSanityOnCheckpointResume": true,
+    "gradeThresholds": {
+      "A": 90,
+      "B": 80,
+      "C": 70,
+      "D": 60
+    }
   }
 }
