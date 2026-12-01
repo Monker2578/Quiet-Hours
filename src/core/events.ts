@@ -253,6 +253,34 @@ export interface GameEventMap {
     section: SectionId;
     inGameMinute: number;
   };
+
+  // Milestone 9: Full Nights, Checkpoints, Endings
+  nightStarted: {
+    night: number;
+    mode: GameMode;
+  };
+  nightCompleted: {
+    night: number;
+    grade: number;
+    mistakes: number;
+    wordsTyped: number;
+    payout: number;
+  };
+  checkpointSaved: {
+    night: number;
+    mode: GameMode;
+  };
+  checkpointRestored: {
+    night: number;
+    mode: GameMode;
+  };
+  saveCleared: Record<string, never>;
+  runCompleted: {
+    mode: GameMode;
+    overallGrade: number;
+    letterGrade: string;
+    totalCreditsEarned: number;
+  };
 }
 
 export type GameEventName = keyof GameEventMap;
