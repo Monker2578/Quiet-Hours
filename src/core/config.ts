@@ -165,6 +165,7 @@ export interface TuningConfig {
     budgetRealSecondsPerNight: number;
   };
   ra: {
+    startNight: number;
     visitChancePercentPerHour: number;
     visitStartHour: number;
     knockCount: number;
@@ -176,6 +177,15 @@ export interface TuningConfig {
     cueDurationRealSeconds: number;
     adjacentHearingRange: number;
     crouchSuppressesPlayerFootsteps: boolean;
+  };
+  progression: {
+    resetSanityOnCheckpointResume: boolean;
+    gradeThresholds: {
+      A: number;
+      B: number;
+      C: number;
+      D: number;
+    };
   };
 }
 
@@ -208,9 +218,10 @@ export interface TextConfig {
       reaper: string;
       knocker: string;
       stalker: string;
+      ra: string;
       question: string | null;
     };
-    finish: string | null;
+    finish: string;
   };
   characters: {
     player: {
@@ -442,6 +453,7 @@ export function validateTuning(raw: unknown): TuningConfig {
       'lights',
       'ra',
       'footsteps',
+      'progression',
     ],
     'tuning'
   );
@@ -878,6 +890,7 @@ export function validateTuning(raw: unknown): TuningConfig {
   assertNoUnknownKeys(
     ra,
     [
+      'startNight',
       'visitChancePercentPerHour',
       'visitStartHour',
       'knockCount',
@@ -887,6 +900,7 @@ export function validateTuning(raw: unknown): TuningConfig {
     ],
     'tuning.ra'
   );
+  assertNumber(ra, 'startNight', 'tuning.ra', 'positiveInt');
   assertNumber(ra, 'visitChancePercentPerHour', 'tuning.ra', 'percent');
   assertNumber(ra, 'visitStartHour', 'tuning.ra', 'hour');
   assertNumber(ra, 'knockCount', 'tuning.ra', 'positiveInt');
@@ -904,6 +918,53 @@ export function validateTuning(raw: unknown): TuningConfig {
   assertNumber(footsteps, 'cueDurationRealSeconds', 'tuning.footsteps', 'positive');
   assertNumber(footsteps, 'adjacentHearingRange', 'tuning.footsteps', 'positiveInt');
   assertBoolean(footsteps, 'crouchSuppressesPlayerFootsteps', 'tuning.footsteps');
+
+  // progression
+  const progression = assertObject(root.progression, 'tuning.progression');
+  assertNoUnknownKeys(
+    progression,
+    ['resetSanityOnCheckpointResume', 'gradeThresholds'],
+    'tuning.progression'
+  );
+  assertBoolean(progression, 'resetSanityOnCheckpointResume', 'tuning.progression');
+  const gradeThresholds = assertObject(
+    progression.gradeThresholds,
+    'tuning.progression.gradeThresholds'
+  );
+  assertNoUnknownKeys(
+    gradeThresholds,
+    ['A', 'B', 'C', 'D'],
+    'tuning.progression.gradeThresholds'
+  );
+  const aThreshold = assertNumber(
+    gradeThresholds,
+    'A',
+    'tuning.progression.gradeThresholds',
+    'percent'
+  )!;
+  const bThreshold = assertNumber(
+    gradeThresholds,
+    'B',
+    'tuning.progression.gradeThresholds',
+    'percent'
+  )!;
+  const cThreshold = assertNumber(
+    gradeThresholds,
+    'C',
+    'tuning.progression.gradeThresholds',
+    'percent'
+  )!;
+  const dThreshold = assertNumber(
+    gradeThresholds,
+    'D',
+    'tuning.progression.gradeThresholds',
+    'percent'
+  )!;
+  if (!(aThreshold > bThreshold && bThreshold > cThreshold && cThreshold > dThreshold)) {
+    throw new Error(
+      'Config validation failed: "tuning.progression.gradeThresholds" must satisfy A > B > C > D.'
+    );
+  }
 
   return root as unknown as TuningConfig;
 }
@@ -985,12 +1046,15 @@ export function validateText(raw: unknown): TextConfig {
 
   const endings = assertObject(root.endings, 'text.endings');
   assertNoUnknownKeys(endings, ['hospital', 'finish'], 'text.endings');
-  assertString(endings, 'finish', 'text.endings', true);
+  const finishText = assertString(endings, 'finish', 'text.endings')!;
+  if (finishText.trim().length === 0) {
+    throw new Error('Config validation failed: "text.endings.finish" must be non-empty.');
+  }
 
   const hospital = assertObject(endings.hospital, 'text.endings.hospital');
   assertNoUnknownKeys(
     hospital,
-    ['bed', 'reaper', 'knocker', 'stalker', 'question'],
+    ['bed', 'reaper', 'knocker', 'stalker', 'ra', 'question'],
     'text.endings.hospital'
   );
   const bedEnding = assertString(hospital, 'bed', 'text.endings.hospital')!;
@@ -1000,6 +1064,7 @@ export function validateText(raw: unknown): TextConfig {
   assertString(hospital, 'reaper', 'text.endings.hospital');
   assertString(hospital, 'knocker', 'text.endings.hospital');
   assertString(hospital, 'stalker', 'text.endings.hospital');
+  assertString(hospital, 'ra', 'text.endings.hospital');
   assertString(hospital, 'question', 'text.endings.hospital', true);
 
   const characters = assertObject(root.characters, 'text.characters');
