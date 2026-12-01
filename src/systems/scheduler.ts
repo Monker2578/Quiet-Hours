@@ -48,27 +48,30 @@ export function createScheduler(options: SchedulerOptions): GameScheduler {
     const checkMinute = event.inGameMinutes;
     bed.refreshCooldown(state, checkMinute);
 
-    if (cfg.tuning.entities.bed.checkTimesInGameMinutes.includes(checkMinute)) {
+    if (
+      state.night >= cfg.tuning.entities.bed.startNight &&
+      cfg.tuning.entities.bed.checkTimesInGameMinutes.includes(checkMinute)
+    ) {
       const spawned = bed.spawnCheck(state, checkMinute);
       onBedCheck?.(checkMinute, spawned);
     }
 
-    if (reaper) {
+    if (reaper && state.night >= cfg.tuning.entities.reaper.startNight) {
       const reaperSpawned = reaper.spawnCheck(state, checkMinute);
       onReaperCheck?.(checkMinute, reaperSpawned);
     }
 
-    if (knocker) {
+    if (knocker && state.night >= cfg.tuning.entities.knocker.startNight) {
       const knockerSpawned = knocker.spawnCheck(state, checkMinute);
       onKnockerCheck?.(checkMinute, knockerSpawned);
     }
 
-    if (stalker) {
+    if (stalker && state.night >= cfg.tuning.entities.stalker.startNight) {
       const stalkerSpawned = stalker.spawnCheck(state, checkMinute);
       onStalkerCheck?.(checkMinute, stalkerSpawned);
     }
 
-    if (ra) {
+    if (ra && state.night >= cfg.tuning.ra.startNight) {
       const raVisited = ra.hourlyCheck(checkMinute);
       onRaCheck?.(checkMinute, raVisited);
     }
