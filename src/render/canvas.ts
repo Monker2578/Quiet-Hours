@@ -205,6 +205,58 @@ export function createPlaceholderWorldSkin(): WorldSkin {
         ctx.fillText(`*${cue.source}*`, fx, fy);
       }
 
+      // 5e. Draw Knocker Window Cue
+      const knockerState = state.nightState.knocker;
+      if (
+        (knockerState.state === 'knocking' ||
+          knockerState.state === 'unraveling' ||
+          knockerState.state === 'active') &&
+        knockerState.windowSection !== null
+      ) {
+        const kSec = byId.get(knockerState.windowSection);
+        if (kSec) {
+          const kx = kSec.layout.x + 10;
+          const ky = kSec.layout.y + 14;
+          ctx.fillStyle = knockerState.state === 'unraveling' ? '#d63031' : '#fdcb6e';
+          ctx.fillRect(kx, ky, 78, 20);
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(kx, ky, 78, 20);
+          ctx.fillStyle = '#111111';
+          ctx.font = 'bold 10px monospace';
+          ctx.fillText(
+            knockerState.state === 'unraveling' ? 'UNRAVEL!' : 'KNOCKING',
+            kx + 6,
+            ky + 13
+          );
+        }
+      }
+
+      // 5f. Draw Kitchen Stalker Cue & Hit Counter
+      const stalkerState = state.nightState.stalker;
+      if (stalkerState.state === 'hidden' || stalkerState.state === 'visible') {
+        const sSec = byId.get('kitchen');
+        if (sSec) {
+          const sx = sSec.layout.x + 10;
+          const sy = sSec.layout.y + 14;
+          const hitsReq = cfg.tuning.entities.stalker.maxHitsBeforeGameOver;
+          ctx.fillStyle = stalkerState.state === 'visible' ? '#e84393' : '#636e72';
+          ctx.fillRect(sx, sy, 88, 20);
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(sx, sy, 88, 20);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 10px monospace';
+          ctx.fillText(
+            stalkerState.state === 'visible'
+              ? `STALKER ${stalkerState.hitsLanded}/${hitsReq}`
+              : `Shadow ${stalkerState.hitsLanded}/${hitsReq}`,
+            sx + 5,
+            sy + 13
+          );
+        }
+      }
+
       // 6. Draw Roommates
       state.roommates.forEach((rm, index) => {
         const sec = byId.get(rm.location);

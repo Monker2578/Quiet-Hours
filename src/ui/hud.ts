@@ -59,6 +59,12 @@ export function mountHud(
   const reaperEl = document.createElement('span');
   reaperEl.id = 'hud-reaper';
 
+  const knockerEl = document.createElement('span');
+  knockerEl.id = 'hud-knocker';
+
+  const stalkerEl = document.createElement('span');
+  stalkerEl.id = 'hud-stalker';
+
   const raEl = document.createElement('span');
   raEl.id = 'hud-ra';
 
@@ -75,6 +81,8 @@ export function mountHud(
     bedEl,
     encounterEl,
     reaperEl,
+    knockerEl,
+    stalkerEl,
     raEl,
     footstepsEl
   );
@@ -114,6 +122,19 @@ export function mountHud(
       reaper.state === 'idle'
         ? 'Reaper: idle'
         : `Reaper: ${reaper.state}${reaper.section ? ` (${reaper.section})` : ''}`;
+
+    const knocker = state.nightState.knocker;
+    knockerEl.textContent =
+      knocker.state === 'idle'
+        ? 'Knocker: idle'
+        : `Knocker: ${knocker.state}${knocker.windowSection ? ` (${knocker.windowSection})` : ''}`;
+
+    const stalker = state.nightState.stalker;
+    const hitsReq = cfg.tuning.entities.stalker.maxHitsBeforeGameOver;
+    stalkerEl.textContent =
+      stalker.state === 'idle'
+        ? 'Stalker: idle'
+        : `Stalker: ${stalker.state} (${stalker.hitsLanded}/${hitsReq})`;
 
     const ra = state.nightState.ra;
     raEl.textContent = ra.activeVisit
