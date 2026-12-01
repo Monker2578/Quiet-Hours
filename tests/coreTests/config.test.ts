@@ -109,6 +109,20 @@ describe('config loader and validator', () => {
     badSection.tuning.entities.bed.section = 'nonexistent-room';
     expect(() => loadConfig(badSection)).toThrowError(/tuning\.entities\.bed\.section/);
   });
+
+  it('validates progression keys and non-null text.endings.finish', () => {
+    const missingProgression = cloneDefaults();
+    delete (missingProgression.tuning as Record<string, unknown>).progression;
+    expect(() => loadConfig(missingProgression)).toThrowError(/tuning\.progression/);
+
+    const badThresholds = cloneDefaults();
+    badThresholds.tuning.progression.gradeThresholds.B = 95;
+    expect(() => loadConfig(badThresholds)).toThrowError(/gradeThresholds/);
+
+    const nullFinish = cloneDefaults();
+    (nullFinish.text.endings as Record<string, unknown>).finish = null;
+    expect(() => loadConfig(nullFinish)).toThrowError(/text\.endings\.finish/);
+  });
 });
 
 describe('G5-3 bed and encounter state lifecycle', () => {

@@ -16,7 +16,20 @@ import {
   type InputAction,
 } from './input/keys';
 import { mountWorldCanvas } from './render/canvas';
-import { createGameState, startNight, type NightNumber } from './state/gameState';
+import {
+  computeOverallGrade,
+  createGameState,
+  recordNightResult,
+  resolveLetterGrade,
+  startNight,
+  type NightNumber,
+} from './state/gameState';
+import {
+  clearCheckpoint,
+  loadCheckpoint,
+  restoreFromCheckpoint,
+  saveCheckpoint,
+} from './state/checkpoint';
 import { registerEconomyListeners } from './systems/economy';
 import {
   canSkipInGame,
@@ -39,7 +52,8 @@ import { attemptScream } from './systems/screams';
 import { applyDrain } from './systems/sanity';
 import { createScheduler } from './systems/scheduler';
 import { createEssayScreen } from './ui/essayScreen';
-import { mountHospitalPlaceholder } from './ui/hospital';
+import { mountFinishScreen } from './ui/finish';
+import { mountHospitalScreen } from './ui/hospital';
 import { mountHud } from './ui/hud';
 import { mountShopScreen } from './ui/shop';
 import { toggleSuiteDoor } from './world/doors';
@@ -83,7 +97,7 @@ function mount(): void {
   container.style.maxWidth = '980px';
 
   const heading = document.createElement('h1');
-  heading.textContent = 'Quiet Hours — Milestone 5 (Bed & Encounters)';
+  heading.textContent = 'Quiet Hours — Milestone 9 (Full Nights)';
   container.appendChild(heading);
 
   const hudHost = document.createElement('div');
@@ -94,10 +108,12 @@ function mount(): void {
   controlsBar.style.marginBottom = '0.75rem';
 
   const statusLine = document.createElement('p');
-  statusLine.id = 'milestone5-status';
+  statusLine.id = 'milestone9-status';
   statusLine.style.minHeight = '1.25rem';
 
   const hospitalHost = document.createElement('div');
+  const finishHost = document.createElement('div');
+  const intermissionHost = document.createElement('div');
   const canvasHost = document.createElement('div');
   const keybindHost = document.createElement('div');
   const shopHost = document.createElement('div');
@@ -108,6 +124,8 @@ function mount(): void {
     controlsBar,
     statusLine,
     hospitalHost,
+    finishHost,
+    intermissionHost,
     canvasHost,
     keybindHost,
     shopHost,
@@ -197,14 +215,34 @@ function mount(): void {
     });
   };
 
-  const restartForMode = (mode: GameMode, night: NightNumber = state.night): void => {
-    quickTime.cancel();
-    isGameOver = false;
-    hospitalView.hide();
-    state.mode = mode;
-    startNight(state, night, config);
+  const finishView = mountFinishScreen(finishHost, {
+    cfg: config,
+    onNewRun: () => {
+      finishView.hide();
+      restartForMode(state.mode, 1, true);
+      statusLine.textContent = `Started new ${state.mode} run on Night 1.`;
+    },
+  });
+
+  const intermissionPanel = document.createElement('section');
+  intermissionPanel.id = 'intermission-panel';
+  intermissionPanel.style.display = 'none';
+  intermissionPanel.style.border = '2px solid #3498db';
+  intermissionPanel.style.backgroundColor = '#0d1b2a';
+  intermissionPanel.style.color = '#d6eaf8';
+  intermissionPanel.style.padding = '1rem';
+  intermissionPanel.style.marginBottom = '0.75rem';
+  const intermissionText = document.createElement('p');
+  intermissionText.style.margin = '0 0 0.75rem 0';
+  const intermissionNextNightBtn = document.createElement('button');
+  intermissionNextNightBtn.type = 'button';
+  intermissionNextNightBtn.id = 'start-next-night-btn';
+  intermissionPanel.append(intermissionText, intermissionNextNightBtn);
+  intermissionHost.appendChild(intermissionPanel);
+
+  const syncWorldAfterStateReset = (): void => {
     clock.reset();
-    rng = createRng(RUN_SEED);
+    rng = createRng(RUN_SEED + state.night);
     bed = createBedEntity(rng, encounterManager, quickTime, config, gameEvents);
     reaper = createReaperController({
       encounterManager,
@@ -233,21 +271,61 @@ function mount(): void {
       rng,
     });
     scheduler = createScheduler({ state, bed, reaper, knocker, stalker, ra, cfg: config });
-    essayState = createEssayState(mode, createRng(RUN_SEED), config);
+    essayState = createEssayState(state.mode, createRng(RUN_SEED + state.night), config);
     essayScreen.openInSection(state.player.location);
     essayScreen.render(essayState);
     hud.render();
     renderWorld();
   };
 
-  const hospitalView = mountHospitalPlaceholder(
-    hospitalHost,
-    () => {
-      restartForMode(state.mode, state.night);
-      statusLine.textContent = `Restarted Night ${state.night}.`;
+  const restartForMode = (
+    mode: GameMode,
+    night: NightNumber = state.night,
+    resetRunProgress = night === 1
+  ): void => {
+    quickTime.cancel();
+    isGameOver = false;
+    hospitalView.hide();
+    finishView.hide();
+    intermissionPanel.style.display = 'none';
+    shop.setOpen(false);
+    state.mode = mode;
+    if (resetRunProgress) {
+      const fresh = createGameState(mode, config);
+      state.credits = fresh.credits;
+      state.ramenEaten = fresh.ramenEaten;
+      state.inventory = fresh.inventory;
+      state.screamsLeft = fresh.screamsLeft;
+      state.raRefusals = fresh.raRefusals;
+      state.nightResults = [];
+    }
+    startNight(state, night, config);
+    saveCheckpoint(state, RUN_SEED);
+    gameEvents.emit('nightStarted', { night, mode });
+    syncWorldAfterStateReset();
+  };
+
+  const hospitalView = mountHospitalScreen(hospitalHost, {
+    cfg: config,
+    onResumeCheckpoint: () => {
+      const checkpoint = loadCheckpoint();
+      if (!checkpoint) {
+        statusLine.textContent = 'No checkpoint found.';
+        return;
+      }
+      const restored = restoreFromCheckpoint(checkpoint, config, gameEvents);
+      Object.assign(state, restored);
+      isGameOver = false;
+      hospitalView.hide();
+      syncWorldAfterStateReset();
+      statusLine.textContent = `Resumed Night ${state.night} from checkpoint.`;
     },
-    config
-  );
+    onReturnToTitle: () => {
+      hospitalView.hide();
+      restartForMode(state.mode, 1, true);
+      statusLine.textContent = `Returned to Night 1 (${state.mode}).`;
+    },
+  });
 
   gameEvents.on('playerMoved', ({ from, to }) => {
     statusLine.textContent = `Moved from ${graph.getSection(from).label} to ${graph.getSection(to).label}.`;
@@ -304,10 +382,62 @@ function mount(): void {
 
   gameEvents.on('gameOver', ({ cause }) => {
     isGameOver = true;
+    state.phase = 'hospital';
     statusLine.textContent = `Game Over (${cause}).`;
-    hospitalView.show(cause);
+    hospitalView.show(cause, state, loadCheckpoint() !== null);
     hud.render();
     renderWorld();
+  });
+
+  gameEvents.on('nightPaid', ({ night, grade, floor, performance, total }) => {
+    recordNightResult(state, {
+      night: state.night,
+      grade,
+      mistakes: essayState.mistakes,
+      wordsTyped: essayState.wordsDone,
+      payout: total,
+    });
+    gameEvents.emit('nightCompleted', {
+      night,
+      grade,
+      mistakes: essayState.mistakes,
+      wordsTyped: essayState.wordsDone,
+      payout: total,
+    });
+
+    if (state.night < config.tuning.time.totalNights) {
+      state.phase = 'intermission';
+      const nextNight = (state.night + 1) as NightNumber;
+      intermissionText.textContent = `Night ${night} Complete! Grade: ${grade}% | Mistakes: ${essayState.mistakes} | Payout: ${total} credits (${floor} floor + ${performance} bonus).`;
+      intermissionNextNightBtn.textContent = `Start Night ${nextNight}`;
+      intermissionNextNightBtn.onclick = () => {
+        intermissionPanel.style.display = 'none';
+        shop.setOpen(false);
+        restartForMode(state.mode, nextNight, false);
+        statusLine.textContent = `Started Night ${nextNight} / ${config.tuning.time.totalNights}.`;
+      };
+      intermissionPanel.style.display = 'block';
+      essayScreen.setActive(false);
+      shop.setOpen(true);
+      hud.render();
+      return;
+    }
+
+    state.phase = 'finished';
+    intermissionPanel.style.display = 'none';
+    shop.setOpen(false);
+    essayScreen.setActive(false);
+    const overallGrade = computeOverallGrade(state.nightResults);
+    const letterGrade = resolveLetterGrade(overallGrade, config);
+    const totalCreditsEarned = state.nightResults.reduce((acc, r) => acc + r.payout, 0);
+    gameEvents.emit('runCompleted', {
+      mode: state.mode,
+      overallGrade,
+      letterGrade,
+      totalCreditsEarned,
+    });
+    finishView.show(state);
+    hud.render();
   });
 
   const performInteract = (): void => {
@@ -562,6 +692,57 @@ function mount(): void {
     }
   });
   controlsBar.appendChild(shopToggleBtn);
+
+  const continueBtn = document.createElement('button');
+  continueBtn.type = 'button';
+  continueBtn.id = 'continue-checkpoint-btn';
+  const refreshCheckpointButtons = (): void => {
+    const cp = loadCheckpoint();
+    continueBtn.style.display = cp ? 'inline-block' : 'none';
+    if (cp) {
+      continueBtn.textContent = `Continue Night ${cp.night} (${cp.mode})`;
+    }
+  };
+  continueBtn.addEventListener('click', () => {
+    const cp = loadCheckpoint();
+    if (!cp) {
+      refreshCheckpointButtons();
+      return;
+    }
+    const restored = restoreFromCheckpoint(cp, config, gameEvents);
+    Object.assign(state, restored);
+    isGameOver = false;
+    hospitalView.hide();
+    finishView.hide();
+    intermissionPanel.style.display = 'none';
+    syncWorldAfterStateReset();
+    statusLine.textContent = `Continued Night ${state.night} (${state.mode}) from checkpoint.`;
+  });
+  controlsBar.appendChild(continueBtn);
+
+  let clearConfirmPending = false;
+  const clearSaveBtn = document.createElement('button');
+  clearSaveBtn.type = 'button';
+  clearSaveBtn.id = 'clear-save-btn';
+  clearSaveBtn.textContent = 'Clear Save';
+  clearSaveBtn.addEventListener('click', () => {
+    if (!clearConfirmPending) {
+      clearConfirmPending = true;
+      clearSaveBtn.textContent = 'Confirm Clear Save?';
+      return;
+    }
+    clearConfirmPending = false;
+    clearSaveBtn.textContent = 'Clear Save';
+    clearCheckpoint();
+    refreshCheckpointButtons();
+    statusLine.textContent = 'Saved checkpoint cleared.';
+  });
+  controlsBar.appendChild(clearSaveBtn);
+
+  gameEvents.on('checkpointSaved', refreshCheckpointButtons);
+  gameEvents.on('saveCleared', refreshCheckpointButtons);
+  saveCheckpoint(state, RUN_SEED);
+  refreshCheckpointButtons();
 
   let lastRollMinute = 0;
 

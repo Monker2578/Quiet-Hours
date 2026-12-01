@@ -11,6 +11,15 @@ import {
 
 export type { BedLifecycleState, BedState, EncounterState };
 export type NightNumber = 1 | 2 | 3 | 4 | 5;
+export type RunPhase = 'title' | 'playing' | 'intermission' | 'hospital' | 'finished';
+
+export interface NightResult {
+  night: NightNumber;
+  grade: number;
+  mistakes: number;
+  wordsTyped: number;
+  payout: number;
+}
 
 export interface PlayerInventory {
   ramen: number;
@@ -54,11 +63,13 @@ export interface WindowsState {
 export interface GameState {
   mode: GameMode;
   night: NightNumber;
+  phase: RunPhase;
   credits: number;
   ramenEaten: number;
   inventory: PlayerInventory;
   screamsLeft: number;
   raRefusals: number;
+  nightResults: NightResult[];
   player: PlayerState;
   roommates: RoommateState[];
   suiteDoor: SuiteDoorState;
@@ -122,6 +133,7 @@ export function createGameState(
   return {
     mode,
     night: 1,
+    phase: 'playing',
     credits: cfg.tuning.economy.startingCredits,
     ramenEaten: 0,
     inventory: {
@@ -132,6 +144,7 @@ export function createGameState(
     },
     screamsLeft: cfg.tuning.modes[mode].screamsAllowed ? cfg.tuning.screams.totalBudget : 0,
     raRefusals: 0,
+    nightResults: [],
     player: createInitialPlayer(cfg),
     roommates: createInitialRoommates(mode),
     suiteDoor: cfg.tuning.doors.defaultSuiteDoorState,
@@ -152,6 +165,7 @@ export function startNight(
   cfg: GameConfig = defaultConfig
 ): GameState {
   state.night = night;
+  state.phase = 'playing';
   state.player = createInitialPlayer(cfg);
   state.roommates = createInitialRoommates(state.mode);
   state.suiteDoor = cfg.tuning.doors.defaultSuiteDoorState;
@@ -159,4 +173,34 @@ export function startNight(
   state.lights = false;
   state.nightState = createNightState(cfg);
   return state;
+}
+
+export function recordNightResult(state: GameState, result: NightResult): void {
+  const existingIndex = state.nightResults.findIndex((entry) => entry.night === result.night);
+  if (existingIndex >= 0) {
+    state.nightResults[existingIndex] = { ...result };
+  } else {
+    state.nightResults.push({ ...result });
+    state.nightResults.sort((a, b) => a.night - b.night);
+  }
+}
+
+export function computeOverallGrade(results: readonly NightResult[]): number {
+  if (results.length === 0) {
+    return 0;
+  }
+  const sum = results.reduce((acc, item) => acc + item.grade, 0);
+  return Math.round((sum / results.length) * 10) / 10;
+}
+
+export function resolveLetterGrade(
+  grade: number,
+  cfg: GameConfig = defaultConfig
+): 'A' | 'B' | 'C' | 'D' | 'F' {
+  const thresholds = cfg.tuning.progression.gradeThresholds;
+  if (grade >= thresholds.A) return 'A';
+  if (grade >= thresholds.B) return 'B';
+  if (grade >= thresholds.C) return 'C';
+  if (grade >= thresholds.D) return 'D';
+  return 'F';
 }
