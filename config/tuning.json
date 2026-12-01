@@ -80,7 +80,7 @@
       "payoffBonus": null
     },
     "double": {
-      "essayWords": 1750,
+      "essayWords": 1800,
       "roommateCount": 1,
       "screamsAllowed": true,
       "waterRefillStartHour": 1,
@@ -101,7 +101,7 @@
   "player": {
     "startSection": "dorm",
     "baseStepRealSeconds": 0.6,
-    "walkSpeedMultiplier": 1.0,
+    "walkSpeedMultiplier": 1,
     "runSpeedMultiplier": 1.8,
     "crouchSpeedMultiplier": 0.5
   },
@@ -119,7 +119,13 @@
   "screams": {
     "totalBudget": 10,
     "gameOverOnAttempt": 11,
-    "successCurvePercent": [90, 80, 70, 60, 50],
+    "successCurvePercent": [
+      90,
+      80,
+      70,
+      60,
+      50
+    ],
     "roommateWakeDurationInGameMinutes": 10
   },
   "entities": {
@@ -127,23 +133,31 @@
     "bed": {
       "startNight": 1,
       "section": "dorm",
-      "checkTimesInGameMinutes": [60, 180, 300, 420],
+      "checkTimesInGameMinutes": [
+        60,
+        120,
+        180,
+        240,
+        300,
+        360,
+        420
+      ],
       "spawnChancePercent": 50,
-      "cooldownInGameMinutes": 120,
+      "cooldownInGameMinutes": 60,
       "quickTime": {
         "pressesRequired": 8,
         "windowRealSeconds": 3
       }
     },
     "stalker": {
-      "startNight": 2,
+      "startNight": 1,
       "spawnCheckIntervalInGameHours": 1,
       "spawnChanceBasePercent": 100,
       "maxHitsBeforeGameOver": 3,
       "quickTimePresses": 8
     },
     "reaper": {
-      "startNight": 3,
+      "startNight": 1,
       "spawnCheckIntervalInGameHours": 1,
       "spawnChanceBasePercent": 100,
       "crouchSpeedMultiplier": 0.5,
@@ -152,8 +166,11 @@
       "disguiseSpeed": null
     },
     "knocker": {
-      "startNight": 3,
-      "enterStartNight": 4,
+      "startNight": 1,
+      "enterStartNight": 1,
+      "night1AllowedWindowSections": [
+        "dorm"
+      ],
       "spawnCheckIntervalInGameHours": 1,
       "spawnChanceBasePercent": 100,
       "warningPhaseRealSeconds": 30,
@@ -167,7 +184,10 @@
     "openDurationInGameMinutes": 10,
     "openDurationRealSeconds": 50,
     "blurRecoveryRate": null,
-    "sections": ["bathroom", "balcony"],
+    "sections": [
+      "bathroom",
+      "balcony"
+    ],
     "recoveryRealSeconds": 5,
     "sanityRestoredOnRecovery": 20
   },

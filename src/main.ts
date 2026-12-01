@@ -10,7 +10,7 @@ import { createBedEntity } from './entities/bed';
 import { createKnockerController } from './entities/knocker';
 import { createReaperController } from './entities/reaper';
 import { createStalkerController } from './entities/stalker';
-import { attachInputHandler, resolveAdjacentByDirection } from './input/handler';
+import { attachInputHandler } from './input/handler';
 import {
   createKeybindStore,
   formatKeyLabel,
@@ -54,15 +54,35 @@ import { attemptScream } from './systems/screams';
 import { applyDrain } from './systems/sanity';
 import { updateVentilation } from './systems/ventilation';
 import { createScheduler } from './systems/scheduler';
+import { mountEssayNotifications } from './ui/essayNotifications';
 import { createEssayScreen } from './ui/essayScreen';
 import { mountFinishScreen } from './ui/finish';
 import { mountHospitalScreen } from './ui/hospital';
 import { mountHud } from './ui/hud';
+import { mountHotbar } from './ui/hotbar';
+import { mountMinimap } from './ui/minimap';
+import { mountNightSummary } from './ui/nightSummary';
+import { mountQuickTimeOverlay } from './ui/quickTimeOverlay';
+import { mountStartScreen } from './ui/startScreen';
+import { mountDifficultyScreen } from './ui/difficultyScreen';
+import {
+  eatCandy,
+  drink,
+  startRefill,
+  eatRamen,
+  startMicrowave,
+  pourWater,
+} from './systems/supplies';
 import { mountShopScreen } from './ui/shop';
 import { toggleSuiteDoor } from './world/doors';
 import { buildSectionGraph } from './world/map';
 import {
-  moveTo,
+  createInitialLocalPos,
+  getDormInteractivePoints,
+  getKitchenInteractivePoints,
+  updateLocalMovement,
+} from './world/roomView';
+import {
   setRunning,
   toggleCrouching,
   updateMovement,
@@ -78,12 +98,22 @@ const ACTION_LABELS: Record<InputAction, string> = {
   moveRight: 'Move Right / East',
   run: 'Run (Hold)',
   crouch: 'Crouch (Toggle)',
-  interact: 'Interact (Lights / Door)',
+  interact: 'Interact (Dorm Door / Kitchen)',
+  toggleLights: 'Toggle Dorm Lights',
   toggleWindow: 'Toggle Window',
   quickTimePress: 'Quick-Time Resist',
   acceptRaVisit: 'Accept RA Visit',
   refuseRaVisit: 'Refuse RA Visit',
   scream: 'Scream for Help',
+  toggleLaptop: 'Toggle Laptop',
+  toggleHud: 'Toggle HUD',
+  hotbar1: 'Hotbar 1 (Candy)',
+  hotbar2: 'Hotbar 2 (Small Bottle)',
+  hotbar3: 'Hotbar 3 (Big Bottle)',
+  hotbar4: 'Hotbar 4 (Ramen)',
+  hotbar5: 'Hotbar 5 (Scream)',
+  openMenu: 'Pause / Main Menu',
+  openShop: 'Open Supply Shop',
 };
 
 function mount(): void {
@@ -96,12 +126,11 @@ function mount(): void {
 
   const container = document.createElement('main');
   container.style.fontFamily = 'monospace';
-  container.style.padding = '1.25rem';
-  container.style.maxWidth = '980px';
-
-  const heading = document.createElement('h1');
-  heading.textContent = 'Quiet Hours — Milestone 9 (Full Nights)';
-  container.appendChild(heading);
+  container.style.width = '100vw';
+  container.style.height = '100vh';
+  container.style.margin = '0';
+  container.style.padding = '0';
+  container.style.overflow = 'hidden';
 
   const hudHost = document.createElement('div');
   const controlsBar = document.createElement('div');
@@ -110,9 +139,63 @@ function mount(): void {
   controlsBar.style.gap = '0.5rem';
   controlsBar.style.marginBottom = '0.75rem';
 
+  const topSanityWrapper = document.createElement('div');
+  topSanityWrapper.id = 'top-sanity-wrapper';
+  topSanityWrapper.style.position = 'fixed';
+  topSanityWrapper.style.top = '16px';
+  topSanityWrapper.style.left = '50%';
+  topSanityWrapper.style.transform = 'translateX(-50%)';
+  topSanityWrapper.style.zIndex = '45';
+  topSanityWrapper.style.pointerEvents = 'none';
+
+  const topSanityLabel = document.createElement('span');
+  topSanityLabel.textContent = 'Sanity';
+  topSanityLabel.style.position = 'absolute';
+  topSanityLabel.style.right = 'calc(100% + 12px)';
+  topSanityLabel.style.top = '50%';
+  topSanityLabel.style.transform = 'translateY(-50%)';
+  topSanityLabel.style.color = '#ffffff';
+  topSanityLabel.style.fontFamily = 'monospace';
+  topSanityLabel.style.fontSize = '1.05rem';
+  topSanityLabel.style.fontWeight = 'bold';
+  topSanityLabel.style.whiteSpace = 'nowrap';
+  topSanityLabel.style.textShadow = '0 1px 4px rgba(0, 0, 0, 0.85)';
+
+  const topSanityBarContainer = document.createElement('div');
+  topSanityBarContainer.id = 'top-sanity-bar-container';
+  topSanityBarContainer.style.width = '280px';
+  topSanityBarContainer.style.height = '22px';
+  topSanityBarContainer.style.border = '2px solid #ffffff';
+  topSanityBarContainer.style.borderRadius = '6px';
+  topSanityBarContainer.style.background = 'rgba(11, 14, 20, 0.92)';
+  topSanityBarContainer.style.overflow = 'hidden';
+
+  const topSanityFill = document.createElement('div');
+  topSanityFill.id = 'top-sanity-fill';
+  topSanityFill.style.height = '100%';
+  topSanityFill.style.width = '100%';
+  topSanityFill.style.backgroundColor = '#38bdf8';
+  topSanityFill.style.transition = 'width 0.2s ease, background-color 0.2s ease';
+
+  topSanityBarContainer.appendChild(topSanityFill);
+  topSanityWrapper.append(topSanityLabel, topSanityBarContainer);
+
   const statusLine = document.createElement('p');
   statusLine.id = 'milestone9-status';
+  statusLine.style.position = 'fixed';
+  statusLine.style.top = '52px';
+  statusLine.style.left = '50%';
+  statusLine.style.transform = 'translateX(-50%)';
+  statusLine.style.textAlign = 'center';
+  statusLine.style.margin = '0';
   statusLine.style.minHeight = '1.25rem';
+  statusLine.style.color = '#ffffff';
+  statusLine.style.fontFamily = 'monospace';
+  statusLine.style.fontSize = '1rem';
+  statusLine.style.textShadow = '0 1px 4px rgba(0, 0, 0, 0.85)';
+  statusLine.style.zIndex = '45';
+  statusLine.style.pointerEvents = 'none';
+  statusLine.style.whiteSpace = 'nowrap';
 
   const hospitalHost = document.createElement('div');
   const finishHost = document.createElement('div');
@@ -124,6 +207,7 @@ function mount(): void {
 
   container.append(
     hudHost,
+    topSanityWrapper,
     controlsBar,
     statusLine,
     hospitalHost,
@@ -137,6 +221,84 @@ function mount(): void {
   root.appendChild(container);
 
   const state = createGameState('single', config);
+
+  if ((import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV) {
+    const eventNames = [
+      'playerMoved',
+      'lightsChanged',
+      'doorChanged',
+      'windowChanged',
+      'entitySpawned',
+      'encounterStarted',
+      'encounterEnded',
+      'quickTimeStarted',
+      'quickTimeEnded',
+      'reaperAlarmTriggered',
+      'raVisitStarted',
+      'raVisitResolved',
+      'knockerStarted',
+      'windowUnraveling',
+      'stalkerRevealed',
+      'stalkerHit',
+      'stalkerRepelled',
+      'screamAttempted',
+      'screamSucceeded',
+      'screamFailed',
+      'roommatesWoken',
+      'entityDestroyedByRoommate',
+      'sanityBelow20',
+      'sanityZero',
+      'essayFinished',
+      'nightPaid',
+      'gameOver',
+    ] as const;
+
+    interface DevEventQueueEntry {
+      id: number;
+      eventName: string;
+      payload: unknown;
+      timestampMs: number;
+      snapshot: {
+        night: number;
+        mode: string;
+        section: string;
+        sanity: number;
+        lights: unknown;
+        suiteDoor: unknown;
+        credits: number;
+      };
+    }
+
+    const devWindow = window as unknown as {
+      __QUIET_HOURS_EVENT_QUEUE__?: DevEventQueueEntry[];
+      __QUIET_HOURS_STATE__?: () => typeof state;
+    };
+
+    const queue: DevEventQueueEntry[] = [];
+    devWindow.__QUIET_HOURS_EVENT_QUEUE__ = queue;
+    devWindow.__QUIET_HOURS_STATE__ = () => structuredClone(state);
+
+    let nextEventId = 1;
+    for (const eventName of eventNames) {
+      gameEvents.on(eventName, (payload) => {
+        queue.push({
+          id: nextEventId++,
+          eventName,
+          payload,
+          timestampMs: Date.now(),
+          snapshot: {
+            night: state.night,
+            mode: state.mode,
+            section: state.player.location,
+            sanity: state.nightState.sanity,
+            lights: structuredClone(state.lights),
+            suiteDoor: structuredClone(state.suiteDoor),
+            credits: state.credits,
+          },
+        });
+      });
+    }
+  }
   const graph = buildSectionGraph(config);
   const clock = createClockFromConfig(config);
   const loop = createGameLoop(clock);
@@ -182,6 +344,14 @@ function mount(): void {
   const audioCues = createAudioCues(gameEvents, config);
   const hud = mountHud(hudHost, state, clock, config, audioCues);
   const worldCanvas = mountWorldCanvas(canvasHost, config);
+  const localPos = createInitialLocalPos(state.player.location);
+  const minimap = mountMinimap(root, graph, config);
+  const nightSummary = mountNightSummary(root);
+
+  const heldKeys = new Set<string>();
+  window.addEventListener('keydown', (e) => heldKeys.add(e.code));
+  window.addEventListener('keyup', (e) => heldKeys.delete(e.code));
+  window.addEventListener('blur', () => heldKeys.clear());
 
   let essayState: EssayState = createEssayState(state.mode, createRng(RUN_SEED), config);
   const essayScreen = createEssayScreen(
@@ -211,13 +381,108 @@ function mount(): void {
     config
   );
   essayScreen.render(essayState);
+  const quickTimeOverlay = mountQuickTimeOverlay(document.body);
+  const essayNotifications = mountEssayNotifications(document.body);
 
   const renderWorld = (): void => {
+    const sanity = Math.max(0, Math.min(100, state.nightState.sanity));
+    topSanityFill.style.width = `${sanity}%`;
+    topSanityFill.style.backgroundColor =
+      sanity > 65 ? '#38bdf8' : sanity > 20 ? '#facc15' : '#ef4444';
+
+    const qtSnap = quickTime.getSnapshot();
+    quickTimeOverlay.update(qtSnap);
+    essayScreen.setDangerTint(qtSnap.active && qtSnap.entityId === 'bed' && essayScreen.isActive());
+
     worldCanvas.render(state, {
-      quickTime: quickTime.getSnapshot(),
+      quickTime: qtSnap,
       quickTimeKeyCode: keybinds.getKeyFor('quickTimePress'),
+      laptopOpen: essayScreen.isActive(),
+      localPos,
+      selectedSlot: hotbar.getSelectedSlot(),
     });
+    minimap.update(state);
   };
+
+  const handleHotbarSlot = (slot: 1 | 2 | 3 | 4 | 5): void => {
+    if (isGameOver || quickTime.isActive()) return;
+    if (slot === 1) {
+      const ok = eatCandy(state, config, gameEvents);
+      if (!ok) statusLine.textContent = 'No candy left.';
+    } else if (slot === 2) {
+      if (state.nightState.waterLevel.small > 0) {
+        drink(state, config, gameEvents);
+      } else if (state.player.location === 'kitchen') {
+        const minute = clock.getWholeInGameMinutes();
+        startRefill(state, 'small', minute, Math.floor(minute / 60) % 24);
+      } else {
+        statusLine.textContent = 'Small bottle empty. Go to Kitchen to refill.';
+      }
+    } else if (slot === 3) {
+      if (state.nightState.waterLevel.big > 0) {
+        drink(state, config, gameEvents);
+      } else if (state.player.location === 'kitchen') {
+        const minute = clock.getWholeInGameMinutes();
+        startRefill(state, 'big', minute, Math.floor(minute / 60) % 24);
+      } else {
+        statusLine.textContent = 'Big bottle empty. Go to Kitchen to refill.';
+      }
+    } else if (slot === 4) {
+      const stage = state.nightState.microwave.stage;
+      const minute = clock.getWholeInGameMinutes();
+      if (stage === 'ready') {
+        eatRamen(state, minute);
+      } else if (stage === 'poured') {
+        if (!startMicrowave(state, minute)) {
+          statusLine.textContent = 'Go to Kitchen to microwave ramen.';
+        }
+      } else if (stage === 'empty') {
+        if (!pourWater(state, config, gameEvents)) {
+          statusLine.textContent = 'Need Dorm + ramen + water to prepare ramen.';
+        }
+      }
+    } else if (slot === 5) {
+      attemptScream({
+        state,
+        rng,
+        inGameMinute: clock.getWholeInGameMinutes(),
+        encounterManager,
+        entities: { bed, reaper, knocker, stalker },
+        quickTime,
+        cfg: config,
+        bus: gameEvents,
+      });
+    }
+    hud.render();
+    hotbar.render();
+    gameEvents.on('knockerStarted', () => {
+    if (essayScreen.isActive()) {
+      const msg = Math.random() < 0.5
+        ? 'Something is knocking on my window...'
+        : 'Why is someone knocking on my window?';
+      essayNotifications.show(msg);
+    }
+  });
+
+  gameEvents.on('entitySpawned', (e) => {
+    if (e.entityId === 'reaper' && essayScreen.isActive()) {
+      essayNotifications.show('I feel a sense of dread...');
+    } else if (e.entityId === 'stalker' && state.player.location === 'kitchen') {
+      essayNotifications.show('I feel weird...');
+    }
+  });
+
+  renderWorld();
+  };
+
+  const hotbar = mountHotbar(
+    hudHost,
+    state,
+    {
+      onUseSlot: handleHotbarSlot,
+    },
+    config
+  );
 
   const finishView = mountFinishScreen(finishHost, {
     cfg: config,
@@ -279,7 +544,24 @@ function mount(): void {
     essayScreen.openInSection(state.player.location);
     essayScreen.render(essayState);
     hud.render();
-    renderWorld();
+    gameEvents.on('knockerStarted', () => {
+    if (essayScreen.isActive()) {
+      const msg = Math.random() < 0.5
+        ? 'Something is knocking on my window...'
+        : 'Why is someone knocking on my window?';
+      essayNotifications.show(msg);
+    }
+  });
+
+  gameEvents.on('entitySpawned', (e) => {
+    if (e.entityId === 'reaper' && essayScreen.isActive()) {
+      essayNotifications.show('I feel a sense of dread...');
+    } else if (e.entityId === 'stalker' && state.player.location === 'kitchen') {
+      essayNotifications.show('I feel weird...');
+    }
+  });
+
+  renderWorld();
   };
 
   const restartForMode = (
@@ -390,7 +672,24 @@ function mount(): void {
     statusLine.textContent = `Game Over (${cause}).`;
     hospitalView.show(cause, state, loadCheckpoint() !== null);
     hud.render();
-    renderWorld();
+    gameEvents.on('knockerStarted', () => {
+    if (essayScreen.isActive()) {
+      const msg = Math.random() < 0.5
+        ? 'Something is knocking on my window...'
+        : 'Why is someone knocking on my window?';
+      essayNotifications.show(msg);
+    }
+  });
+
+  gameEvents.on('entitySpawned', (e) => {
+    if (e.entityId === 'reaper' && essayScreen.isActive()) {
+      essayNotifications.show('I feel a sense of dread...');
+    } else if (e.entityId === 'stalker' && state.player.location === 'kitchen') {
+      essayNotifications.show('I feel weird...');
+    }
+  });
+
+  renderWorld();
   });
 
   gameEvents.on('nightPaid', ({ night, grade, floor, performance, total }) => {
@@ -447,22 +746,73 @@ function mount(): void {
   const performInteract = (): void => {
     const loc = state.player.location;
     if (loc === 'dorm') {
-      const changed = toggleLights(state, gameEvents);
-      if (!changed && state.nightState.lightsOnRealSecondsLeft <= 0) {
-        statusLine.textContent = 'No lights budget left tonight.';
+      const door = getDormInteractivePoints().door;
+      if (Math.hypot(localPos.x - door.x, localPos.y - door.y) > 48) {
+        statusLine.textContent = 'Move closer to the Dorm door to open or close it.';
+        return;
       }
+      toggleSuiteDoor(state, gameEvents);
+      statusLine.textContent =
+        state.suiteDoor === 'open' ? 'Dorm door opened.' : 'Dorm door closed.';
       return;
     }
     if (loc === 'north-hallway') {
+      if (Math.hypot(localPos.x - 0, localPos.y - 110) > 48) {
+        statusLine.textContent = 'Move closer to the Dorm door to open or close it.';
+        return;
+      }
       toggleSuiteDoor(state, gameEvents);
+      statusLine.textContent =
+        state.suiteDoor === 'open' ? 'Dorm door opened.' : 'Dorm door closed.';
       return;
     }
     if (loc === 'kitchen') {
+      const kPts = getKitchenInteractivePoints();
+      const slot = hotbar.getSelectedSlot();
+      const sinkDist = Math.hypot(localPos.x - kPts.sink.x, localPos.y - kPts.sink.y);
+      if (sinkDist <= 48 && (slot === 2 || slot === 3)) {
+        const size = slot === 2 ? 'small' : 'big';
+        const res = startRefill(
+          state,
+          size,
+          clock.getCurrentHour(),
+          clock.getWholeInGameMinutes()
+        );
+        statusLine.textContent = res.ok
+          ? `Refilling ${size} bottle...`
+          : `Cannot refill: ${res.reason}.`;
+        return;
+      }
+      const microDist = Math.hypot(localPos.x - kPts.microwave.x, localPos.y - kPts.microwave.y);
+      if (microDist <= 48 && slot === 4) {
+        const res = startMicrowave(state, clock.getWholeInGameMinutes());
+        statusLine.textContent = res.ok
+          ? 'Microwaving ramen...'
+          : `Cannot microwave: ${res.reason}.`;
+        return;
+      }
       if (stalker.wardHit(state, clock.getWholeInGameMinutes())) {
         return;
       }
     }
     statusLine.textContent = `Nothing to interact with in ${graph.getSection(loc).label}.`;
+  };
+
+  const performToggleLights = (): void => {
+    const loc = state.player.location;
+    if (loc !== 'dorm') {
+      statusLine.textContent = 'You can only toggle lights inside the Dorm Room.';
+      return;
+    }
+    const sw = getDormInteractivePoints().lightSwitch;
+    if (Math.hypot(localPos.x - sw.x, localPos.y - sw.y) > 50) {
+      statusLine.textContent = 'Move closer to the light switch near the Dorm door.';
+      return;
+    }
+    const changed = toggleLights(state, gameEvents);
+    if (!changed && state.nightState.lightsOnRealSecondsLeft <= 0) {
+      statusLine.textContent = 'No lights budget left tonight.';
+    }
   };
 
   const performToggleWindow = (): void => {
@@ -479,22 +829,9 @@ function mount(): void {
   };
 
   attachInputHandler(keybinds, {
-    onMoveDirection(direction) {
-      if (isGameOver) return;
-      const target = resolveAdjacentByDirection(state.player.location, direction);
-      if (!target) {
-        statusLine.textContent = `No path ${direction} from ${graph.getSection(state.player.location).label}.`;
-        return;
-      }
-      const res = moveTo(state, target, graph, config);
-      if (!res.ok) {
-        statusLine.textContent = `Cannot move: ${res.reason}.`;
-      } else {
-        if (target !== 'dorm') {
-          essayScreen.syncPlayerSection(target);
-        }
-        statusLine.textContent = `Walking to ${graph.getSection(target).label}...`;
-      }
+    onMoveDirection() {
+      // Local 2D movement is handled smoothly via updateLocalMovement in the frame loop;
+      // room transitions only occur when physically touching a doorway threshold.
     },
     onSetRunning(running) {
       if (isGameOver || quickTime.isActive()) return;
@@ -508,6 +845,10 @@ function mount(): void {
     onInteract() {
       if (isGameOver) return;
       performInteract();
+    },
+    onToggleLights() {
+      if (isGameOver) return;
+      performToggleLights();
     },
     onToggleWindow() {
       if (isGameOver) return;
@@ -549,53 +890,59 @@ function mount(): void {
         bus: gameEvents,
       });
       hud.render();
+      hotbar.render();
+    },
+    onToggleLaptop() {
+      if (isGameOver || quickTime.isActive()) return;
+      if (essayScreen.isActive()) {
+        essayScreen.setActive(false);
+      } else if (essayScreen.openInSection(state.player.location)) {
+        essayScreen.focusInput();
+      } else {
+        statusLine.textContent = 'Return to Dorm to use your laptop.';
+      }
+      gameEvents.on('knockerStarted', () => {
+    if (essayScreen.isActive()) {
+      const msg = Math.random() < 0.5
+        ? 'Something is knocking on my window...'
+        : 'Why is someone knocking on my window?';
+      essayNotifications.show(msg);
+    }
+  });
+
+  gameEvents.on('entitySpawned', (e) => {
+    if (e.entityId === 'reaper' && essayScreen.isActive()) {
+      essayNotifications.show('I feel a sense of dread...');
+    } else if (e.entityId === 'stalker' && state.player.location === 'kitchen') {
+      essayNotifications.show('I feel weird...');
+    }
+  });
+
+  renderWorld();
+    },
+    onToggleHud() {
+      hud.toggle();
+    },
+    onHotbarSlot(slot) {
+      handleHotbarSlot(slot);
+    },
+    onOpenMenu() {
+      if (startScreen.isRebinding() || difficultyScreen.isVisible()) return;
+      if (startScreen.isVisible()) {
+        startScreen.hide();
+        loop.resume();
+      } else {
+        loop.pause();
+        startScreen.show(true);
+      }
+    },
+    onOpenShop() {
+      if (isGameOver || startScreen.isVisible() || difficultyScreen.isVisible() || essayScreen.isActive()) return;
+      shop.setOpen(!shop.isOpen());
     },
   });
 
-  // Top action toolbar
-  for (const mode of ['single', 'double', 'triple'] as const) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.textContent = `Mode: ${mode.toUpperCase()}`;
-    btn.addEventListener('click', () => {
-      restartForMode(mode, 1);
-      statusLine.textContent = `Started Night 1 in ${mode} mode.`;
-    });
-    controlsBar.appendChild(btn);
-  }
-
-  const nextNightBtn = document.createElement('button');
-  nextNightBtn.type = 'button';
-  nextNightBtn.textContent = 'Next Night';
-  nextNightBtn.addEventListener('click', () => {
-    const nextNight = ((state.night % config.tuning.time.totalNights) + 1) as NightNumber;
-    restartForMode(state.mode, nextNight);
-    statusLine.textContent = `Advanced to Night ${nextNight}. Lights budget, bed state, and sanity reset.`;
-  });
-  controlsBar.appendChild(nextNightBtn);
-
-  const openEssayBtn = document.createElement('button');
-  openEssayBtn.type = 'button';
-  openEssayBtn.textContent = 'Open / Focus Essay';
-  openEssayBtn.addEventListener('click', () => {
-    if (quickTime.isActive() || isGameOver) return;
-    const opened = essayScreen.openInSection(state.player.location);
-    if (!opened) {
-      statusLine.textContent = 'You can only work on your essay inside the Dorm Room.';
-    } else {
-      essayScreen.render(essayState);
-    }
-  });
-  controlsBar.appendChild(openEssayBtn);
-
-  const toggleDoorBtn = document.createElement('button');
-  toggleDoorBtn.type = 'button';
-  toggleDoorBtn.textContent = 'Toggle Suite Door';
-  toggleDoorBtn.addEventListener('click', () => {
-    if (quickTime.isActive() || isGameOver) return;
-    toggleSuiteDoor(state, gameEvents);
-  });
-  controlsBar.appendChild(toggleDoorBtn);
+  // Top-left corner kept clear for #minimap-widget
 
   // Rebindable Controls UI Panel
   let listeningAction: InputAction | null = null;
@@ -678,57 +1025,54 @@ function mount(): void {
   };
   renderKeybindPanel();
 
-  const shop = mountShopScreen(shopHost, state, config, gameEvents, () => {
-    hud.render();
-  });
-
-  const shopToggleBtn = document.createElement('button');
-  shopToggleBtn.type = 'button';
-  shopToggleBtn.textContent = 'Toggle Shop';
-  shopToggleBtn.addEventListener('click', () => {
-    if (quickTime.isActive() || isGameOver) return;
-    const nextOpen = !shop.isOpen();
-    shop.setOpen(nextOpen);
-    if (!nextOpen && state.player.location === 'dorm') {
-      essayScreen.openInSection('dorm');
-    } else {
-      essayScreen.setActive(false);
+  const shop = mountShopScreen(
+    shopHost,
+    state,
+    config,
+    gameEvents,
+    () => {
+      hud.render();
+    },
+    () => {
+      if (state.phase === 'intermission') {
+        if (state.night < config.tuning.time.totalNights) {
+          const nextNight = (state.night + 1) as NightNumber;
+          nightSummary.showNextNightTransition(nextNight, () => {
+            restartForMode(state.mode, nextNight, true);
+            loop.resume();
+          });
+        } else {
+          finishView.show(state);
+        }
+      }
     }
-  });
-  controlsBar.appendChild(shopToggleBtn);
+  );
 
-  const continueBtn = document.createElement('button');
-  continueBtn.type = 'button';
-  continueBtn.id = 'continue-checkpoint-btn';
   const refreshCheckpointButtons = (): void => {
-    const cp = loadCheckpoint();
-    continueBtn.style.display = cp ? 'inline-block' : 'none';
-    if (cp) {
-      continueBtn.textContent = `Continue Night ${cp.night} (${cp.mode})`;
-    }
+    // Checkpoint continue is handled from the Start Screen
   };
-  continueBtn.addEventListener('click', () => {
-    const cp = loadCheckpoint();
-    if (!cp) {
-      refreshCheckpointButtons();
-      return;
-    }
-    const restored = restoreFromCheckpoint(cp, config, gameEvents);
-    Object.assign(state, restored);
-    isGameOver = false;
-    hospitalView.hide();
-    finishView.hide();
-    intermissionPanel.style.display = 'none';
-    syncWorldAfterStateReset();
-    statusLine.textContent = `Continued Night ${state.night} (${state.mode}) from checkpoint.`;
-  });
-  controlsBar.appendChild(continueBtn);
 
   let clearConfirmPending = false;
   const clearSaveBtn = document.createElement('button');
   clearSaveBtn.type = 'button';
   clearSaveBtn.id = 'clear-save-btn';
+  clearSaveBtn.className = 'qh-btn';
   clearSaveBtn.textContent = 'Clear Save';
+  clearSaveBtn.style.position = 'fixed';
+  clearSaveBtn.style.bottom = '16px';
+  clearSaveBtn.style.left = '16px';
+  clearSaveBtn.style.zIndex = '45';
+  clearSaveBtn.style.transformOrigin = 'bottom left';
+  clearSaveBtn.style.background = 'rgba(11, 14, 20, 0.92)';
+  clearSaveBtn.style.color = '#ffffff';
+  clearSaveBtn.style.border = '2px solid #ffffff';
+  clearSaveBtn.style.borderRadius = '12px';
+  clearSaveBtn.style.padding = '0.85rem 1.35rem';
+  clearSaveBtn.style.fontFamily = 'monospace';
+  clearSaveBtn.style.fontSize = '1.2rem';
+  clearSaveBtn.style.fontWeight = 'bold';
+  clearSaveBtn.style.letterSpacing = '0.06em';
+  clearSaveBtn.style.cursor = 'pointer';
   clearSaveBtn.addEventListener('click', () => {
     if (!clearConfirmPending) {
       clearConfirmPending = true;
@@ -741,7 +1085,7 @@ function mount(): void {
     refreshCheckpointButtons();
     statusLine.textContent = 'Saved checkpoint cleared.';
   });
-  controlsBar.appendChild(clearSaveBtn);
+  container.appendChild(clearSaveBtn);
 
   gameEvents.on('checkpointSaved', refreshCheckpointButtons);
   gameEvents.on('saveCleared', refreshCheckpointButtons);
@@ -807,21 +1151,110 @@ function mount(): void {
       }
     }
 
-    if (clock.isNightComplete() && !isGameOver) {
+    if (!isGameOver && !essayScreen.isActive() && !minimap.isFullscreenOpen() && !nightSummary.isVisible()) {
+      const b = keybinds.getBindings();
+      let dx = 0;
+      let dy = 0;
+      if (heldKeys.has(b.moveLeft) || heldKeys.has('ArrowLeft')) dx -= 1;
+      if (heldKeys.has(b.moveRight) || heldKeys.has('ArrowRight')) dx += 1;
+      if (heldKeys.has(b.moveUp) || heldKeys.has('ArrowUp')) dy -= 1;
+      if (heldKeys.has(b.moveDown) || heldKeys.has('ArrowDown')) dy += 1;
+      if (!essayScreen.isActive()) {
+      updateLocalMovement(localPos, state, deltaRealSeconds, dx, dy, config);
+    }
+    }
+
+    if (clock.isNightComplete() && !isGameOver && !nightSummary.isVisible()) {
       essayState = finishEssay(essayState, gameEvents, config);
+      loop.pause();
+      essayScreen.setActive(false);
+      minimap.closeFullscreen();
+      const lastResult = state.nightResults[state.nightResults.length - 1];
+      nightSummary.showSummary(
+        {
+          night: state.night,
+          grade: lastResult?.grade ?? 100,
+          payout: lastResult?.payout ?? 0,
+          totalCredits: state.credits,
+        },
+        () => {
+          shop.setOpen(true);
+        }
+      );
     }
   });
 
   loop.onRender(() => {
     hud.render();
-    renderWorld();
+    hotbar.render();
+    gameEvents.on('knockerStarted', () => {
+    if (essayScreen.isActive()) {
+      const msg = Math.random() < 0.5
+        ? 'Something is knocking on my window...'
+        : 'Why is someone knocking on my window?';
+      essayNotifications.show(msg);
+    }
+  });
+
+  gameEvents.on('entitySpawned', (e) => {
+    if (e.entityId === 'reaper' && essayScreen.isActive()) {
+      essayNotifications.show('I feel a sense of dread...');
+    } else if (e.entityId === 'stalker' && state.player.location === 'kitchen') {
+      essayNotifications.show('I feel weird...');
+    }
+  });
+
+  renderWorld();
     essayScreen.setBlurLevel(computeBlurPx(state, config));
     essayScreen.render(essayState);
   });
 
+  const difficultyScreen = mountDifficultyScreen(
+    root,
+    {
+      onSelectDifficulty: (mode) => {
+        restartForMode(mode, 1, true);
+        minimap.show();
+        loop.start();
+      },
+      onBack: () => {
+        startScreen.show(false);
+      },
+    },
+    config
+  );
+
+  const startScreen = mountStartScreen(root, {
+    onStartGame: () => {
+      difficultyScreen.show();
+    },
+    onContinueGame: () => {
+      loop.resume();
+    },
+    keybinds,
+    actionLabels: ACTION_LABELS,
+  });
+
   hud.render();
+  hotbar.render();
+  gameEvents.on('knockerStarted', () => {
+    if (essayScreen.isActive()) {
+      const msg = Math.random() < 0.5
+        ? 'Something is knocking on my window...'
+        : 'Why is someone knocking on my window?';
+      essayNotifications.show(msg);
+    }
+  });
+
+  gameEvents.on('entitySpawned', (e) => {
+    if (e.entityId === 'reaper' && essayScreen.isActive()) {
+      essayNotifications.show('I feel a sense of dread...');
+    } else if (e.entityId === 'stalker' && state.player.location === 'kitchen') {
+      essayNotifications.show('I feel weird...');
+    }
+  });
+
   renderWorld();
-  loop.start();
 }
 
 mount();

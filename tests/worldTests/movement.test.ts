@@ -24,6 +24,12 @@ describe('player movement', () => {
       reason: 'not-adjacent',
     });
 
+    expect(moveTo(state, 'north-hallway', graph, config)).toEqual({
+      ok: false,
+      reason: 'door-closed',
+    });
+
+    state.suiteDoor = 'open';
     const route = ['north-hallway', 'south-hallway', 'kitchen'] as const;
     for (const step of route) {
       const res = moveTo(state, step, graph, config);

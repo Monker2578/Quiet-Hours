@@ -88,21 +88,12 @@ describe('5-night progression and night-gated scheduling', () => {
       },
     });
 
-    // Night 1: stalker (startNight 2), reaper (3), knocker (3) must NOT be checked
+    // Night 1: stalker (startNight 1), reaper (1), knocker (1) are all active
     startNight(state, 1, config);
     scheduler.handleHourBoundary({ type: 'hour', hour: 0, inGameMinutes: 60 });
-    expect(stalkerChecked).toBe(false);
-    expect(reaperChecked).toBe(false);
-    expect(knockerChecked).toBe(false);
-
-    // Night 2: stalker activates, reaper & knocker stay inactive
-    startNight(state, 2, config);
-    scheduler.handleHourBoundary({ type: 'hour', hour: 0, inGameMinutes: 60 });
     expect(stalkerChecked).toBe(true);
-    expect(reaperChecked).toBe(false);
-    expect(knockerChecked).toBe(false);
-
-    // Night 3: reaper & knocker activate
+    expect(reaperChecked).toBe(true);
+    expect(knockerChecked).toBe(true);
     startNight(state, 3, config);
     scheduler.handleHourBoundary({ type: 'hour', hour: 0, inGameMinutes: 60 });
     expect(reaperChecked).toBe(true);

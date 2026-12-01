@@ -123,7 +123,15 @@ export function createKnockerController(options: KnockerControllerOptions): Knoc
       return false;
     }
 
-    const windowSection: 'dorm' | 'common-room' = rng() < 0.5 ? 'dorm' : 'common-room';
+    let windowSection: 'dorm' | 'common-room';
+    if (state.night === 1) {
+      const allowed = cfg.tuning.entities.knocker.night1AllowedWindowSections as Array<
+        'dorm' | 'common-room'
+      >;
+      windowSection = allowed[Math.floor(rng() * allowed.length)] ?? 'dorm';
+    } else {
+      windowSection = rng() < 0.5 ? 'dorm' : 'common-room';
+    }
     const windowId = sectionToWindowId(windowSection);
 
     state.nightState.knocker.state = 'knocking';

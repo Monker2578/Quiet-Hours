@@ -8,7 +8,8 @@ export type MoveRejectionReason =
   | 'restricted-section'
   | 'already-there'
   | 'not-adjacent'
-  | 'in-transit';
+  | 'in-transit'
+  | 'door-closed';
 
 export type MoveResult =
   | { ok: true; from: SectionId; to: SectionId; durationRealSeconds: number }
@@ -83,6 +84,13 @@ export function moveTo(
 
   if (!graph.isAdjacent(from, target)) {
     return { ok: false, reason: 'not-adjacent' };
+  }
+
+  const crossesDormDoor =
+    (from === 'dorm' && target === 'north-hallway') ||
+    (from === 'north-hallway' && target === 'dorm');
+  if (crossesDormDoor && state.suiteDoor === 'closed') {
+    return { ok: false, reason: 'door-closed' };
   }
 
   const durationRealSeconds = getStepDurationRealSeconds(state, cfg);

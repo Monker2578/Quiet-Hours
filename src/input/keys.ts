@@ -6,11 +6,21 @@ export type InputAction =
   | 'run'
   | 'crouch'
   | 'interact'
+  | 'toggleLights'
   | 'toggleWindow'
   | 'quickTimePress'
   | 'acceptRaVisit'
   | 'refuseRaVisit'
-  | 'scream';
+  | 'scream'
+  | 'toggleLaptop'
+  | 'toggleHud'
+  | 'hotbar1'
+  | 'hotbar2'
+  | 'hotbar3'
+  | 'hotbar4'
+  | 'hotbar5'
+  | 'openMenu'
+  | 'openShop';
 
 export type KeyBindings = Record<InputAction, string>;
 
@@ -22,11 +32,21 @@ export const DEFAULT_KEY_BINDINGS: Readonly<KeyBindings> = {
   run: 'ShiftLeft',
   crouch: 'KeyC',
   interact: 'KeyE',
+  toggleLights: 'KeyL',
   toggleWindow: 'KeyF',
   quickTimePress: 'KeyE',
   acceptRaVisit: 'KeyY',
   refuseRaVisit: 'KeyN',
   scream: 'KeyG',
+  toggleLaptop: 'KeyT',
+  toggleHud: 'Tab',
+  hotbar1: 'Digit1',
+  hotbar2: 'Digit2',
+  hotbar3: 'Digit3',
+  hotbar4: 'Digit4',
+  hotbar5: 'Digit5',
+  openMenu: 'KeyM',
+  openShop: 'KeyB',
 };
 
 const STORAGE_KEY = 'quiet-hours:keybinds:v1';

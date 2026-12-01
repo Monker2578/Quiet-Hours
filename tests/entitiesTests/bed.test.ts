@@ -19,7 +19,7 @@ function findPassingSeed(probability = 0.5): number {
 }
 
 describe('G5-4 & G5-6 & G5-9 & G5-11: Bed spawn schedule, lights block, cooldown, and encounter flow', () => {
-  it('runs spawn checks only at the four configured minutes (60, 180, 300, 420) across a full night', () => {
+  it('runs spawn checks only at the seven configured hourly minutes (60, 120, 180, 240, 300, 360, 420) across a full night', () => {
     const state = createGameState('single', config);
     const events = createEventBus();
     const rng = createRng(12345);
@@ -56,7 +56,7 @@ describe('G5-4 & G5-6 & G5-9 & G5-11: Bed spawn schedule, lights block, cooldown
     }
 
     expect(clock.isNightComplete()).toBe(true);
-    expect(checkedMinutes).toEqual([60, 180, 300, 420]);
+    expect(checkedMinutes).toEqual([60, 120, 180, 240, 300, 360, 420]);
   });
 
   it('skips spawn check when lights are on without rerolling, and resumes when lights turn off (scenario)', () => {
@@ -130,7 +130,7 @@ describe('G5-4 & G5-6 & G5-9 & G5-11: Bed spawn schedule, lights block, cooldown
     expect(qt.isActive()).toBe(true);
   });
 
-  it('blocks checks during 120-minute cooldown after resisting and resumes at next grid check (scenario)', () => {
+  it('blocks checks during 60-minute cooldown after resisting and resumes once cooldown expires (scenario)', () => {
     const state = createGameState('single', config);
     const events = createEventBus();
     const passingSeed = findPassingSeed(0.5);
@@ -143,24 +143,17 @@ describe('G5-4 & G5-6 & G5-9 & G5-11: Bed spawn schedule, lights block, cooldown
     expect(bed.spawnCheck(state, 60)).toBe(true);
     expect(encounters.getActiveEntity()).toBe('bed');
 
-    // Player resists (8 presses) -> resolved, cooldownUntil = 60 + 120 = 180
+    // Player resists (8 presses) -> resolved, cooldownUntil = 60 + 60 = 120
     for (let i = 0; i < 8; i += 1) {
       qt.press();
     }
     expect(state.nightState.bed.state).toBe('resolved');
-    expect(state.nightState.bed.cooldownUntilInGameMinute).toBe(180);
+    expect(state.nightState.bed.cooldownUntilInGameMinute).toBe(120);
 
-    // Check during active cooldown (minute 120 / 1 a.m.) is blocked
-    expect(bed.canSpawn(state, 120)).toBe(false);
-
-    // Suppose encounter ended at 1:00 a.m. (minute 120) -> cooldown ends at 3:00 a.m. (minute 240)
-    state.nightState.bed.state = 'resolved';
-    state.nightState.bed.cooldownUntilInGameMinute = 240;
-
-    // 2:00 a.m. (minute 180) is still blocked by cooldown
-    expect(bed.canSpawn(state, 180)).toBe(false);
-    // 4:00 a.m. (minute 300, next grid check after 3:00 a.m.) allows spawn again
-    expect(bed.canSpawn(state, 300)).toBe(true);
+    // Check during active cooldown (minute 119) is blocked
+    expect(bed.canSpawn(state, 119)).toBe(false);
+    // Check once cooldown expires (minute 120 / 1 a.m.) is allowed again
+    expect(bed.canSpawn(state, 120)).toBe(true);
   });
 
   it('emits gameOver with cause bed when quick-time expires', () => {
@@ -201,7 +194,7 @@ describe('G5-4 & G5-6 & G5-9 & G5-11: Bed spawn schedule, lights block, cooldown
     expect(qt.isActive()).toBe(false);
     expect(encounters.hasActiveEncounter()).toBe(false);
     expect(state.nightState.bed.state).toBe('resolved');
-    expect(state.nightState.bed.cooldownUntilInGameMinute).toBe(185);
+    expect(state.nightState.bed.cooldownUntilInGameMinute).toBe(125);
     expect(ended).toEqual(['dismissed']);
   });
 });

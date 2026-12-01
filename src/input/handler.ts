@@ -8,6 +8,7 @@ export interface InputActionCallbacks {
   onSetRunning(running: boolean): void;
   onToggleCrouch(): void;
   onInteract(): void;
+  onToggleLights?(): void;
   onToggleWindow(): void;
   isEssayTypingFocused(): boolean;
   isQuickTimeActive?(): boolean;
@@ -15,6 +16,11 @@ export interface InputActionCallbacks {
   onAcceptRaVisit?(): void;
   onRefuseRaVisit?(): void;
   onScream?(): void;
+  onToggleLaptop?(): void;
+  onToggleHud?(): void;
+  onHotbarSlot?(slot: 1 | 2 | 3 | 4 | 5): void;
+  onOpenMenu?(): void;
+  onOpenShop?(): void;
 }
 
 /**
@@ -83,6 +89,12 @@ export function attachInputHandler(
       return;
     }
 
+    if (code === keybinds.getKeyFor('toggleHud')) {
+      event.preventDefault();
+      callbacks.onToggleHud?.();
+      return;
+    }
+
     // Do not intercept letter/modifier keys while the player is actively typing in the essay box
     if (callbacks.isEssayTypingFocused()) {
       return;
@@ -119,6 +131,10 @@ export function attachInputHandler(
         event.preventDefault();
         callbacks.onInteract();
         break;
+      case 'toggleLights':
+        event.preventDefault();
+        callbacks.onToggleLights?.();
+        break;
       case 'toggleWindow':
         event.preventDefault();
         callbacks.onToggleWindow();
@@ -134,6 +150,42 @@ export function attachInputHandler(
       case 'scream':
         event.preventDefault();
         callbacks.onScream?.();
+        break;
+      case 'toggleLaptop':
+        event.preventDefault();
+        callbacks.onToggleLaptop?.();
+        break;
+      case 'toggleHud':
+        event.preventDefault();
+        callbacks.onToggleHud?.();
+        break;
+      case 'hotbar1':
+        event.preventDefault();
+        callbacks.onHotbarSlot?.(1);
+        break;
+      case 'hotbar2':
+        event.preventDefault();
+        callbacks.onHotbarSlot?.(2);
+        break;
+      case 'hotbar3':
+        event.preventDefault();
+        callbacks.onHotbarSlot?.(3);
+        break;
+      case 'hotbar4':
+        event.preventDefault();
+        callbacks.onHotbarSlot?.(4);
+        break;
+      case 'hotbar5':
+        event.preventDefault();
+        callbacks.onHotbarSlot?.(5);
+        break;
+      case 'openMenu':
+        event.preventDefault();
+        callbacks.onOpenMenu?.();
+        break;
+      case 'openShop':
+        event.preventDefault();
+        callbacks.onOpenShop?.();
         break;
       case 'quickTimePress':
         break;

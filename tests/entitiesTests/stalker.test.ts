@@ -18,10 +18,10 @@ describe('Kitchen Stalker Entity (G7-5)', () => {
       rng: createRng(21),
     });
 
-    state.night = 1;
+    state.night = 0 as never;
     expect(stalker.canSpawn(state, 60)).toBe(false);
 
-    state.night = 2;
+    state.night = 1;
     expect(stalker.spawnCheck(state, 60)).toBe(true);
     expect(state.nightState.stalker.state).toBe('hidden');
     expect(state.nightState.stalker.section).toBe('kitchen');

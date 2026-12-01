@@ -6,6 +6,8 @@ import { buildSectionGraph } from '../world/map';
 
 export interface HudView {
   render(): void;
+  toggle(): void;
+  isOpen(): boolean;
   destroy(): void;
 }
 
@@ -24,15 +26,57 @@ export function mountHud(
 ): HudView {
   const graph = buildSectionGraph(cfg);
 
+  let open = false;
+
+  const pill = document.createElement('button');
+  pill.id = 'hud-tab-pill';
+  pill.type = 'button';
+  pill.className = 'qh-btn qh-btn-no-scale';
+  pill.textContent = '[TAB] HUD';
+  pill.style.position = 'fixed';
+  pill.style.top = '1.5rem';
+  pill.style.right = '2.5rem';
+  pill.style.zIndex = '45';
+  pill.style.background = 'rgba(11, 14, 20, 0.92)';
+  pill.style.color = '#ffffff';
+  pill.style.border = '2px solid #ffffff';
+  pill.style.borderRadius = '12px';
+  pill.style.padding = '0.85rem 1.35rem';
+  pill.style.fontFamily = 'monospace';
+  pill.style.fontSize = '1.2rem';
+  pill.style.fontWeight = 'bold';
+  pill.style.letterSpacing = '0.06em';
+  pill.style.cursor = 'pointer';
+
   const bar = document.createElement('div');
   bar.id = 'game-hud';
   bar.style.display = 'flex';
-  bar.style.flexWrap = 'wrap';
-  bar.style.gap = '1rem';
-  bar.style.padding = '0.75rem';
-  bar.style.border = '1px solid #444';
-  bar.style.marginBottom = '0.75rem';
+  bar.style.position = 'fixed';
+  bar.style.top = '5.5rem';
+  bar.style.right = '14px';
+  bar.style.minWidth = '380px';
+  bar.style.width = 'min(440px, calc(100vw - 28px))';
+  bar.style.zIndex = '40';
+  bar.style.flexDirection = 'column';
+  bar.style.gap = '0.75rem';
+  bar.style.padding = '1.5rem';
+  bar.style.background = 'rgba(11, 14, 20, 0.95)';
+  bar.style.color = '#e2e8f0';
+  bar.style.border = '2px solid #ffffff';
+  bar.style.borderRadius = '16px';
+  bar.style.boxShadow = '-12px 12px 32px rgba(0, 0, 0, 0.65)';
   bar.style.fontFamily = 'monospace';
+  bar.style.fontSize = '1.15rem';
+  bar.style.textTransform = 'uppercase';
+  bar.style.transform = 'translateX(calc(100% + 24px))';
+  bar.style.transition = 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)';
+
+  const headerEl = document.createElement('div');
+  headerEl.textContent = 'TACTICAL STATUS // [TAB] CLOSE';
+  headerEl.style.color = '#38bdf8';
+  headerEl.style.fontWeight = 'bold';
+  headerEl.style.borderBottom = '1px solid #334155';
+  headerEl.style.paddingBottom = '0.35rem';
 
   const sectionEl = document.createElement('span');
   sectionEl.id = 'hud-section';
@@ -46,26 +90,8 @@ export function mountHud(
   const nightEl = document.createElement('span');
   nightEl.id = 'hud-night';
 
-  const sanityEl = document.createElement('span');
-  sanityEl.id = 'hud-sanity';
-
   const creditsEl = document.createElement('span');
   creditsEl.id = 'hud-credits';
-
-  const bedEl = document.createElement('span');
-  bedEl.id = 'hud-bed';
-
-  const encounterEl = document.createElement('span');
-  encounterEl.id = 'hud-encounter';
-
-  const reaperEl = document.createElement('span');
-  reaperEl.id = 'hud-reaper';
-
-  const knockerEl = document.createElement('span');
-  knockerEl.id = 'hud-knocker';
-
-  const stalkerEl = document.createElement('span');
-  stalkerEl.id = 'hud-stalker';
 
   const raEl = document.createElement('span');
   raEl.id = 'hud-ra';
@@ -101,23 +127,31 @@ export function mountHud(
   syncAudioBtn();
 
   bar.append(
+    headerEl,
     sectionEl,
     lightsEl,
     timeEl,
     nightEl,
-    sanityEl,
     creditsEl,
-    bedEl,
-    encounterEl,
-    reaperEl,
-    knockerEl,
-    stalkerEl,
     raEl,
     footstepsEl,
     screamsEl,
     roommatesEl,
     audioBtn
   );
+
+  const syncVisibility = (): void => {
+    bar.style.transform = open ? 'translateX(0)' : 'translateX(calc(100% + 24px))';
+    pill.style.borderColor = open ? '#38bdf8' : '#ffffff';
+    pill.style.color = open ? '#38bdf8' : '#ffffff';
+  };
+
+  pill.addEventListener('click', () => {
+    open = !open;
+    syncVisibility();
+  });
+
+  host.append(pill, bar);
   host.appendChild(bar);
 
   const render = (): void => {
@@ -129,44 +163,11 @@ export function mountHud(
       ? ` -> ${graph.getSection(state.player.transition.to).label}`
       : '';
 
-    const currentMinute = clock.getWholeInGameMinutes();
-    const bed = state.nightState.bed;
-    let bedLabel = `Bed: ${bed.state}`;
-    if (bed.state === 'resolved' && bed.cooldownUntilInGameMinute !== null) {
-      const minsLeft = Math.max(0, bed.cooldownUntilInGameMinute - currentMinute);
-      bedLabel = `Bed: cooldown (${minsLeft}m left)`;
-    }
-
-    const activeEntity = state.nightState.encounter.activeEntity;
-    const encounterLabel = activeEntity ? `Encounter: ${activeEntity} (2x drain)` : 'Encounter: none';
-
     sectionEl.textContent = `Room: ${sectionLabel}${transitNote}`;
     lightsEl.textContent = `Lights: ${state.lights ? 'ON' : 'OFF'} (${lightsSeconds}s left)`;
     timeEl.textContent = `Time: ${formatClock(clock.getCurrentHour(), clock.getCurrentMinuteOfHour())}`;
     nightEl.textContent = `Night: ${state.night}/${cfg.tuning.time.totalNights} (${state.mode})`;
-    sanityEl.textContent = `Sanity: ${state.nightState.sanity}/${cfg.tuning.sanity.max}`;
     creditsEl.textContent = `Credits: ${state.credits}`;
-    bedEl.textContent = bedLabel;
-    encounterEl.textContent = encounterLabel;
-
-    const reaper = state.nightState.reaper;
-    reaperEl.textContent =
-      reaper.state === 'idle'
-        ? 'Reaper: idle'
-        : `Reaper: ${reaper.state}${reaper.section ? ` (${reaper.section})` : ''}`;
-
-    const knocker = state.nightState.knocker;
-    knockerEl.textContent =
-      knocker.state === 'idle'
-        ? 'Knocker: idle'
-        : `Knocker: ${knocker.state}${knocker.windowSection ? ` (${knocker.windowSection})` : ''}`;
-
-    const stalker = state.nightState.stalker;
-    const hitsReq = cfg.tuning.entities.stalker.maxHitsBeforeGameOver;
-    stalkerEl.textContent =
-      stalker.state === 'idle'
-        ? 'Stalker: idle'
-        : `Stalker: ${stalker.state} (${stalker.hitsLanded}/${hitsReq})`;
 
     const ra = state.nightState.ra;
     raEl.textContent = ra.activeVisit
@@ -197,13 +198,31 @@ export function mountHud(
           : 'Roommates: Awake'
         : 'Roommates: Asleep';
     }
+    const sanityPct = Math.max(0, Math.min(100, state.nightState.sanity));
+
+    const hasAlert =
+      sanityPct < 20 ||
+      state.nightState.bed.state === 'active' ||
+      state.nightState.reaper.state !== 'idle';
+    if (!open) {
+      pill.style.borderColor = hasAlert ? '#ef4444' : '#475569';
+      pill.style.color = hasAlert ? '#fca5a5' : '#e2e8f0';
+    }
   };
 
   render();
 
   return {
     render,
+    toggle(): void {
+      open = !open;
+      syncVisibility();
+    },
+    isOpen(): boolean {
+      return open;
+    },
     destroy(): void {
+      pill.remove();
       bar.remove();
     },
   };
