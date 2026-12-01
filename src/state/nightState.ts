@@ -89,6 +89,8 @@ export interface NightState {
   ra: RaVisitState;
   footsteps: FootstepCue[];
   roommateWakeRemainingGameMinutes: number;
+  hallucinating: boolean;
+  ventilationProgressRealSeconds: number;
 }
 
 export function createNightState(cfg: GameConfig = defaultConfig): NightState {
@@ -147,5 +149,7 @@ export function createNightState(cfg: GameConfig = defaultConfig): NightState {
     },
     footsteps: [],
     roommateWakeRemainingGameMinutes: 0,
+    hallucinating: false,
+    ventilationProgressRealSeconds: 0,
   };
 }

@@ -2,7 +2,9 @@ import { config as defaultConfig, type GameConfig, type SectionNode } from '../c
 import type { QuickTimeSnapshot } from '../encounters/quickTime';
 import { formatKeyLabel } from '../input/keys';
 import type { GameState } from '../state/gameState';
+import { isVentilationSection } from '../systems/ventilation';
 import { isClosed } from '../world/windows';
+import { computeHallucinationIntensity } from './blur';
 
 export interface RenderContextExtras {
   quickTime?: QuickTimeSnapshot;
@@ -91,6 +93,10 @@ export function createPlaceholderWorldSkin(): WorldSkin {
             sec.layout.x + 8,
             sec.layout.y + 34
           );
+        } else if (isVentilationSection(sec.id, cfg)) {
+          ctx.fillStyle = '#72efdd';
+          ctx.font = '10px monospace';
+          ctx.fillText('VENT', sec.layout.x + 8, sec.layout.y + 34);
         }
       }
 
@@ -346,6 +352,28 @@ export function createPlaceholderWorldSkin(): WorldSkin {
           boxX + 16,
           boxY + 50
         );
+      }
+
+      // 9. Draw Hallucination Vignette & Ventilation Recovery Bar (G10-4)
+      const hallucinationIntensity = computeHallucinationIntensity(state, cfg);
+      if (hallucinationIntensity > 0) {
+        const alpha = (0.18 * hallucinationIntensity).toFixed(3);
+        ctx.fillStyle = `rgba(140, 20, 90, ${alpha})`;
+        ctx.fillRect(0, 0, width, height);
+
+        ctx.strokeStyle = `rgba(255, 77, 109, ${(0.55 * hallucinationIntensity).toFixed(3)})`;
+        ctx.lineWidth = 6;
+        ctx.strokeRect(3, 3, width - 6, height - 6);
+
+        const inVent = isVentilationSection(state.player.location, cfg);
+        const bannerText = inVent
+          ? `VENTILATING... ${state.nightState.ventilationProgressRealSeconds.toFixed(1)}s / ${cfg.tuning.ventilation.recoveryRealSeconds}s`
+          : 'HALLUCINATING (Sanity 0) — Go to Bathroom or Balcony to ventilate!';
+        ctx.fillStyle = 'rgba(18, 10, 22, 0.88)';
+        ctx.fillRect(12, 10, width - 24, 26);
+        ctx.fillStyle = inVent ? '#72efdd' : '#ff8fa3';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText(bannerText, 20, 27);
       }
     },
   };

@@ -6,7 +6,9 @@ export type SectionId =
   | 'south-hallway'
   | 'common-room'
   | 'kitchen'
-  | 'suite';
+  | 'suite'
+  | 'bathroom'
+  | 'balcony';
 
 export interface SectionGraph {
   getAllSections(): SectionNode[];

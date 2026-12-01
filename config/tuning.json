@@ -166,7 +166,18 @@
     "freshAirIntervalInGameHours": 1,
     "openDurationInGameMinutes": 10,
     "openDurationRealSeconds": 50,
-    "blurRecoveryRate": null
+    "blurRecoveryRate": null,
+    "sections": ["bathroom", "balcony"],
+    "recoveryRealSeconds": 5,
+    "sanityRestoredOnRecovery": 20
+  },
+  "hallucinations": {
+    "maxBlurPx": 6,
+    "pulseRateHz": 1.5
+  },
+  "audio": {
+    "enabledByDefault": true,
+    "masterVolume": 0.25
   },
   "lights": {
     "budgetRealMinutesPerNight": 10,

@@ -1,3 +1,4 @@
+import { createAudioCues } from './audio/cues';
 import { createClockFromConfig, realSecondsToInGameMinutes } from './core/clock';
 import { config, type GameMode } from './core/config';
 import { gameEvents } from './core/events';
@@ -15,6 +16,7 @@ import {
   formatKeyLabel,
   type InputAction,
 } from './input/keys';
+import { computeBlurPx } from './render/blur';
 import { mountWorldCanvas } from './render/canvas';
 import {
   computeOverallGrade,
@@ -50,6 +52,7 @@ import {
 } from './systems/roommates';
 import { attemptScream } from './systems/screams';
 import { applyDrain } from './systems/sanity';
+import { updateVentilation } from './systems/ventilation';
 import { createScheduler } from './systems/scheduler';
 import { createEssayScreen } from './ui/essayScreen';
 import { mountFinishScreen } from './ui/finish';
@@ -176,7 +179,8 @@ function mount(): void {
 
   registerEconomyListeners(state, config, gameEvents);
 
-  const hud = mountHud(hudHost, state, clock, config);
+  const audioCues = createAudioCues(gameEvents, config);
+  const hud = mountHud(hudHost, state, clock, config, audioCues);
   const worldCanvas = mountWorldCanvas(canvasHost, config);
 
   let essayState: EssayState = createEssayState(state.mode, createRng(RUN_SEED), config);
@@ -772,6 +776,7 @@ function mount(): void {
         config,
         gameEvents
       );
+      updateVentilation(state, deltaRealSeconds, config, gameEvents);
       drainLightsBudget(state, deltaRealSeconds, gameEvents);
       updateMovement(state, deltaRealSeconds, gameEvents);
       updateRoommates(state, deltaRealSeconds, gameEvents, config);
@@ -810,6 +815,7 @@ function mount(): void {
   loop.onRender(() => {
     hud.render();
     renderWorld();
+    essayScreen.setBlurLevel(computeBlurPx(state, config));
     essayScreen.render(essayState);
   });
 

@@ -281,6 +281,12 @@ export interface GameEventMap {
     letterGrade: string;
     totalCreditsEarned: number;
   };
+
+  // Milestone 10: Polish (Ventilation)
+  ventilationRecovered: {
+    section: SectionId;
+    sanityRestored: number;
+  };
 }
 
 export type GameEventName = keyof GameEventMap;

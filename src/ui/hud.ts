@@ -1,3 +1,4 @@
+import type { AudioCueController } from '../audio/cues';
 import type { GameClock } from '../core/clock';
 import { config as defaultConfig, type GameConfig } from '../core/config';
 import type { GameState } from '../state/gameState';
@@ -18,7 +19,8 @@ export function mountHud(
   host: HTMLElement,
   state: Readonly<GameState>,
   clock: GameClock,
-  cfg: GameConfig = defaultConfig
+  cfg: GameConfig = defaultConfig,
+  audio?: AudioCueController
 ): HudView {
   const graph = buildSectionGraph(cfg);
 
@@ -77,6 +79,27 @@ export function mountHud(
   const roommatesEl = document.createElement('span');
   roommatesEl.id = 'hud-roommates';
 
+  const audioBtn = document.createElement('button');
+  audioBtn.id = 'hud-audio-toggle';
+  audioBtn.type = 'button';
+  audioBtn.style.fontFamily = 'monospace';
+  audioBtn.style.padding = '0.15rem 0.5rem';
+  audioBtn.style.cursor = 'pointer';
+  const syncAudioBtn = (): void => {
+    if (!audio) {
+      audioBtn.style.display = 'none';
+      return;
+    }
+    audioBtn.style.display = 'inline-block';
+    audioBtn.textContent = audio.isMuted() ? 'Audio: MUTED' : 'Audio: ON';
+  };
+  audioBtn.addEventListener('click', () => {
+    if (!audio) return;
+    audio.toggleMuted();
+    syncAudioBtn();
+  });
+  syncAudioBtn();
+
   bar.append(
     sectionEl,
     lightsEl,
@@ -92,7 +115,8 @@ export function mountHud(
     raEl,
     footstepsEl,
     screamsEl,
-    roommatesEl
+    roommatesEl,
+    audioBtn
   );
   host.appendChild(bar);
 
