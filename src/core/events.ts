@@ -13,6 +13,8 @@ export type EntityId = 'bed' | 'stalker' | 'reaper' | 'knocker';
 export type EncounterOutcome = 'resisted' | 'failed' | 'dismissed';
 export type QuickTimeOutcome = 'succeeded' | 'failed';
 export type GameOverCause = 'bed' | 'stalker' | 'reaper' | 'knocker' | 'ra' | 'scream' | 'essay';
+export type FootstepSource = 'player' | 'roommate' | 'reaper' | 'ra';
+export type RaVisitAction = 'accepted' | 'refused' | 'ignored';
 
 export interface GameEventMap {
   // Milestone 2: Essay
@@ -159,6 +161,29 @@ export interface GameEventMap {
   gameOver: {
     cause: GameOverCause;
     night: number;
+    inGameMinute: number;
+  };
+
+  // Milestone 6: Reaper, RA, and Footsteps
+  reaperAlarmTriggered: {
+    section: SectionId;
+    inGameMinute: number;
+    reason: string;
+  };
+  raVisitStarted: {
+    isReal: boolean;
+    inGameMinute: number;
+    responseWindowRealSeconds: number;
+  };
+  raVisitResolved: {
+    isReal: boolean;
+    action: RaVisitAction;
+    refusals: number;
+    inGameMinute: number;
+  };
+  footstepHeard: {
+    source: FootstepSource;
+    section: SectionId;
     inGameMinute: number;
   };
 }
