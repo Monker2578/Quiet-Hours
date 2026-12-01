@@ -27,6 +27,7 @@ const DIRECTION_MAP: Record<SectionId, Partial<Record<Direction, SectionId>>> = 
   'north-hallway': {
     left: 'dorm',
     down: 'south-hallway',
+    right: 'bathroom',
   },
   'south-hallway': {
     up: 'north-hallway',
@@ -35,12 +36,19 @@ const DIRECTION_MAP: Record<SectionId, Partial<Record<Direction, SectionId>>> = 
   },
   'common-room': {
     right: 'south-hallway',
+    left: 'balcony',
   },
   kitchen: {
     left: 'south-hallway',
   },
   suite: {
     up: 'common-room',
+  },
+  bathroom: {
+    left: 'north-hallway',
+  },
+  balcony: {
+    right: 'common-room',
   },
 };
 
