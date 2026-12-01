@@ -1,5 +1,5 @@
 import { config as defaultConfig, type GameConfig } from '../core/config';
-import type { BottleSize } from '../core/events';
+import type { BottleSize, EntityId } from '../core/events';
 
 export type RamenStage = 'empty' | 'poured' | 'cooking' | 'ready' | 'eaten';
 
@@ -15,6 +15,17 @@ export interface FilterTimerState {
   completeEmitted: boolean;
 }
 
+export type BedLifecycleState = 'idle' | 'active' | 'resolved';
+
+export interface BedState {
+  state: BedLifecycleState;
+  cooldownUntilInGameMinute: number | null;
+}
+
+export interface EncounterState {
+  activeEntity: EntityId | null;
+}
+
 export interface NightState {
   sanity: number;
   drainAccumulator: number;
@@ -28,6 +39,8 @@ export interface NightState {
   };
   microwave: RamenTimerState;
   filter: FilterTimerState;
+  bed: BedState;
+  encounter: EncounterState;
 }
 
 export function createNightState(cfg: GameConfig = defaultConfig): NightState {
@@ -51,6 +64,13 @@ export function createNightState(cfg: GameConfig = defaultConfig): NightState {
       activeBottle: null,
       startedAtGameMinute: null,
       completeEmitted: false,
+    },
+    bed: {
+      state: 'idle',
+      cooldownUntilInGameMinute: null,
+    },
+    encounter: {
+      activeEntity: null,
     },
   };
 }

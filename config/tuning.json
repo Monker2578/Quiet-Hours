@@ -126,11 +126,14 @@
     "quickTimeWindowRealSeconds": 3,
     "bed": {
       "startNight": 1,
-      "spawnCheckIntervalInGameHours": 2,
-      "spawnCheckStartHour": 0,
+      "section": "dorm",
+      "checkTimesInGameMinutes": [60, 180, 300, 420],
       "spawnChancePercent": 50,
-      "cooldownInGameHours": 2,
-      "quickTimePresses": 8
+      "cooldownInGameMinutes": 120,
+      "quickTime": {
+        "pressesRequired": 8,
+        "windowRealSeconds": 3
+      }
     },
     "stalker": {
       "startNight": 2,

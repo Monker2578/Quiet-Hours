@@ -14,6 +14,18 @@ export interface ModeConfig {
   payoffBonus: number | null;
 }
 
+export interface BedEntityConfig {
+  startNight: number;
+  section: string;
+  checkTimesInGameMinutes: number[];
+  spawnChancePercent: number;
+  cooldownInGameMinutes: number;
+  quickTime: {
+    pressesRequired: number;
+    windowRealSeconds: number;
+  };
+}
+
 export interface TuningConfig {
   time: {
     realSecondsPerInGameMinute: number;
@@ -113,14 +125,7 @@ export interface TuningConfig {
   };
   entities: {
     quickTimeWindowRealSeconds: number;
-    bed: {
-      startNight: number;
-      spawnCheckIntervalInGameHours: number;
-      spawnCheckStartHour: number;
-      spawnChancePercent: number;
-      cooldownInGameHours: number;
-      quickTimePresses: number;
-    };
+    bed: BedEntityConfig;
     stalker: {
       startNight: number;
       spawnCheckIntervalInGameHours: number;
@@ -378,6 +383,36 @@ function assertStringArray(obj: Record<string, unknown>, key: string, path: stri
   return value;
 }
 
+function assertIntArray(
+  obj: Record<string, unknown>,
+  key: string,
+  path: string,
+  minValue: number,
+  maxValue: number
+): number[] {
+  const fullPath = `${path}.${key}`;
+  if (!(key in obj)) {
+    throw new Error(`Config validation failed: missing required key "${fullPath}".`);
+  }
+  const value = obj[key];
+  if (
+    !Array.isArray(value) ||
+    value.length === 0 ||
+    !value.every(
+      (entry) =>
+        typeof entry === 'number' &&
+        Number.isInteger(entry) &&
+        entry >= minValue &&
+        entry <= maxValue
+    )
+  ) {
+    throw new Error(
+      `Config validation failed: "${fullPath}" must be a non-empty array of integers between ${minValue} and ${maxValue}.`
+    );
+  }
+  return value;
+}
+
 export function validateTuning(raw: unknown): TuningConfig {
   const root = assertObject(raw, 'tuning');
   assertNoUnknownKeys(
@@ -422,7 +457,12 @@ export function validateTuning(raw: unknown): TuningConfig {
   assertNumber(time, 'inGameSpeedMultiplier', 'tuning.time', 'positive');
   assertNumber(time, 'nightStartHour', 'tuning.time', 'hour');
   assertNumber(time, 'nightEndHour', 'tuning.time', 'hour');
-  assertNumber(time, 'nightDurationInGameMinutes', 'tuning.time', 'positiveInt');
+  const nightDurationInGameMinutes = assertNumber(
+    time,
+    'nightDurationInGameMinutes',
+    'tuning.time',
+    'positiveInt'
+  )!;
   assertNumber(time, 'nightDurationRealMinutes', 'tuning.time', 'positive');
   assertNumber(time, 'totalNights', 'tuning.time', 'positiveInt');
 
@@ -690,25 +730,43 @@ export function validateTuning(raw: unknown): TuningConfig {
   );
   assertNumber(entities, 'quickTimeWindowRealSeconds', 'tuning.entities', 'positive');
 
+  // entities.bed (Milestone 5: G5-2)
   const bed = assertObject(entities.bed, 'tuning.entities.bed');
   assertNoUnknownKeys(
     bed,
     [
       'startNight',
-      'spawnCheckIntervalInGameHours',
-      'spawnCheckStartHour',
+      'section',
+      'checkTimesInGameMinutes',
       'spawnChancePercent',
-      'cooldownInGameHours',
-      'quickTimePresses',
+      'cooldownInGameMinutes',
+      'quickTime',
     ],
     'tuning.entities.bed'
   );
   assertNumber(bed, 'startNight', 'tuning.entities.bed', 'positiveInt');
-  assertNumber(bed, 'spawnCheckIntervalInGameHours', 'tuning.entities.bed', 'positive');
-  assertNumber(bed, 'spawnCheckStartHour', 'tuning.entities.bed', 'hour');
+  const bedSection = assertString(bed, 'section', 'tuning.entities.bed')!;
+  if (bedSection.trim().length === 0) {
+    throw new Error('Config validation failed: "tuning.entities.bed.section" must be non-empty.');
+  }
+  assertIntArray(
+    bed,
+    'checkTimesInGameMinutes',
+    'tuning.entities.bed',
+    0,
+    nightDurationInGameMinutes
+  );
   assertNumber(bed, 'spawnChancePercent', 'tuning.entities.bed', 'percent');
-  assertNumber(bed, 'cooldownInGameHours', 'tuning.entities.bed', 'nonNegative');
-  assertNumber(bed, 'quickTimePresses', 'tuning.entities.bed', 'positiveInt');
+  assertNumber(bed, 'cooldownInGameMinutes', 'tuning.entities.bed', 'nonNegativeInt');
+
+  const bedQuickTime = assertObject(bed.quickTime, 'tuning.entities.bed.quickTime');
+  assertNoUnknownKeys(
+    bedQuickTime,
+    ['pressesRequired', 'windowRealSeconds'],
+    'tuning.entities.bed.quickTime'
+  );
+  assertNumber(bedQuickTime, 'pressesRequired', 'tuning.entities.bed.quickTime', 'positiveInt');
+  assertNumber(bedQuickTime, 'windowRealSeconds', 'tuning.entities.bed.quickTime', 'positive');
 
   const stalker = assertObject(entities.stalker, 'tuning.entities.stalker');
   assertNoUnknownKeys(
@@ -906,7 +964,10 @@ export function validateText(raw: unknown): TextConfig {
     ['bed', 'reaper', 'knocker', 'stalker', 'question'],
     'text.endings.hospital'
   );
-  assertString(hospital, 'bed', 'text.endings.hospital');
+  const bedEnding = assertString(hospital, 'bed', 'text.endings.hospital')!;
+  if (bedEnding.trim().length === 0) {
+    throw new Error('Config validation failed: "text.endings.hospital.bed" must be non-empty.');
+  }
   assertString(hospital, 'reaper', 'text.endings.hospital');
   assertString(hospital, 'knocker', 'text.endings.hospital');
   assertString(hospital, 'stalker', 'text.endings.hospital');
@@ -941,6 +1002,12 @@ export function loadConfig(raw: {
   if (!sections.sections.some((s) => s.id === tuning.player.startSection)) {
     throw new Error(
       `Config validation failed: "tuning.player.startSection" ("${tuning.player.startSection}") does not match any section id.`
+    );
+  }
+
+  if (!sections.sections.some((s) => s.id === tuning.entities.bed.section)) {
+    throw new Error(
+      `Config validation failed: "tuning.entities.bed.section" ("${tuning.entities.bed.section}") does not match any section id.`
     );
   }
 

@@ -3,6 +3,9 @@ import { config, type GameMode } from './core/config';
 import { gameEvents } from './core/events';
 import { createGameLoop } from './core/loop';
 import { createRng } from './core/rng';
+import { createEncounterManager } from './encounters/encounterManager';
+import { createQuickTimeController } from './encounters/quickTime';
+import { createBedEntity } from './entities/bed';
 import { attachInputHandler, resolveAdjacentByDirection } from './input/handler';
 import {
   createKeybindStore,
@@ -27,7 +30,9 @@ import {
   updateRoommates,
 } from './systems/roommates';
 import { applyDrain } from './systems/sanity';
+import { createScheduler } from './systems/scheduler';
 import { createEssayScreen } from './ui/essayScreen';
+import { mountHospitalPlaceholder } from './ui/hospital';
 import { mountHud } from './ui/hud';
 import { mountShopScreen } from './ui/shop';
 import { toggleSuiteDoor } from './world/doors';
@@ -51,6 +56,7 @@ const ACTION_LABELS: Record<InputAction, string> = {
   crouch: 'Crouch (Toggle)',
   interact: 'Interact (Lights / Door)',
   toggleWindow: 'Toggle Window',
+  quickTimePress: 'Quick-Time Resist',
 };
 
 function mount(): void {
@@ -67,7 +73,7 @@ function mount(): void {
   container.style.maxWidth = '980px';
 
   const heading = document.createElement('h1');
-  heading.textContent = 'Quiet Hours — Milestone 4 (Map & Movement)';
+  heading.textContent = 'Quiet Hours — Milestone 5 (Bed & Encounters)';
   container.appendChild(heading);
 
   const hudHost = document.createElement('div');
@@ -78,15 +84,25 @@ function mount(): void {
   controlsBar.style.marginBottom = '0.75rem';
 
   const statusLine = document.createElement('p');
-  statusLine.id = 'milestone4-status';
+  statusLine.id = 'milestone5-status';
   statusLine.style.minHeight = '1.25rem';
 
+  const hospitalHost = document.createElement('div');
   const canvasHost = document.createElement('div');
   const keybindHost = document.createElement('div');
   const shopHost = document.createElement('div');
   const essayHost = document.createElement('div');
 
-  container.append(hudHost, controlsBar, statusLine, canvasHost, keybindHost, shopHost, essayHost);
+  container.append(
+    hudHost,
+    controlsBar,
+    statusLine,
+    hospitalHost,
+    canvasHost,
+    keybindHost,
+    shopHost,
+    essayHost
+  );
   root.appendChild(container);
 
   const state = createGameState('single', config);
@@ -96,11 +112,84 @@ function mount(): void {
   let rng = createRng(RUN_SEED);
   const keybinds = createKeybindStore();
 
+  const encounterManager = createEncounterManager(state, config, gameEvents);
+  const quickTime = createQuickTimeController(gameEvents);
+  let bed = createBedEntity(rng, encounterManager, quickTime, config, gameEvents);
+  let scheduler = createScheduler({ state, bed, cfg: config });
+  let isGameOver = false;
+
   registerEconomyListeners(state, config, gameEvents);
+
+  const hud = mountHud(hudHost, state, clock, config);
+  const worldCanvas = mountWorldCanvas(canvasHost, config);
+
+  let essayState: EssayState = createEssayState(state.mode, createRng(RUN_SEED), config);
+  const essayScreen = createEssayScreen(
+    essayHost,
+    clock,
+    {
+      onSubmitWord(typedWord: string) {
+        if (quickTime.isActive() || isGameOver) return;
+        const result = submitWord(essayState, typedWord, gameEvents, config);
+        essayState = result.state;
+        essayScreen.render(essayState);
+        hud.render();
+      },
+      onSkipSentence() {
+        if (quickTime.isActive() || isGameOver) return;
+        const minute = clock.getWholeInGameMinutes();
+        if (!canSkipInGame(essayState, state, minute, config)) {
+          statusLine.textContent = state.lights
+            ? 'Cannot skip sentence while lights are ON.'
+            : 'Sentence skip is on cooldown.';
+          return;
+        }
+        essayState = skipSentenceInGame(essayState, state, minute, gameEvents, config);
+        essayScreen.render(essayState);
+      },
+    },
+    config
+  );
+  essayScreen.render(essayState);
+
+  const renderWorld = (): void => {
+    worldCanvas.render(state, {
+      quickTime: quickTime.getSnapshot(),
+      quickTimeKeyCode: keybinds.getKeyFor('quickTimePress'),
+    });
+  };
+
+  const restartForMode = (mode: GameMode, night: NightNumber = state.night): void => {
+    quickTime.cancel();
+    isGameOver = false;
+    hospitalView.hide();
+    state.mode = mode;
+    startNight(state, night, config);
+    clock.reset();
+    rng = createRng(RUN_SEED);
+    bed = createBedEntity(rng, encounterManager, quickTime, config, gameEvents);
+    scheduler = createScheduler({ state, bed, cfg: config });
+    essayState = createEssayState(mode, createRng(RUN_SEED), config);
+    essayScreen.openInSection(state.player.location);
+    essayScreen.render(essayState);
+    hud.render();
+    renderWorld();
+  };
+
+  const hospitalView = mountHospitalPlaceholder(
+    hospitalHost,
+    () => {
+      restartForMode(state.mode, state.night);
+      statusLine.textContent = `Restarted Night ${state.night}.`;
+    },
+    config
+  );
 
   gameEvents.on('playerMoved', ({ from, to }) => {
     statusLine.textContent = `Moved from ${graph.getSection(from).label} to ${graph.getSection(to).label}.`;
     essayScreen.syncPlayerSection(to);
+    // D9: Trigger an active bed encounter as soon as the player enters the dorm
+    bed.tryTriggerEncounter(state, clock.getWholeInGameMinutes());
   });
 
   gameEvents.on('lightsChanged', ({ on, realSecondsLeft, forcedOff }) => {
@@ -129,35 +218,33 @@ function mount(): void {
     statusLine.textContent = `${roommateId} fell asleep in ${graph.getSection(location).label}.`;
   });
 
-  const hud = mountHud(hudHost, state, clock, config);
-  const worldCanvas = mountWorldCanvas(canvasHost, config);
+  gameEvents.on('entitySpawned', ({ entityId, section }) => {
+    statusLine.textContent = `Something stirred in ${graph.getSection(section).label} (${entityId}).`;
+  });
 
-  let essayState: EssayState = createEssayState(state.mode, createRng(RUN_SEED), config);
-  const essayScreen = createEssayScreen(
-    essayHost,
-    clock,
-    {
-      onSubmitWord(typedWord: string) {
-        const result = submitWord(essayState, typedWord, gameEvents, config);
-        essayState = result.state;
-        essayScreen.render(essayState);
-        hud.render();
-      },
-      onSkipSentence() {
-        const minute = clock.getWholeInGameMinutes();
-        if (!canSkipInGame(essayState, state, minute, config)) {
-          statusLine.textContent = state.lights
-            ? 'Cannot skip sentence while lights are ON.'
-            : 'Sentence skip is on cooldown.';
-          return;
-        }
-        essayState = skipSentenceInGame(essayState, state, minute, gameEvents, config);
-        essayScreen.render(essayState);
-      },
-    },
-    config
-  );
-  essayScreen.render(essayState);
+  gameEvents.on('quickTimeStarted', ({ entityId, pressesRequired }) => {
+    const keyLabel = formatKeyLabel(keybinds.getKeyFor('quickTimePress'));
+    statusLine.textContent = `The ${entityId} is pulling you down! Mash [${keyLabel}] (${pressesRequired}x)!`;
+    // Blur essay input so pressing E cannot enter text into #essay-input (D1)
+    const activeEl = document.activeElement;
+    if (activeEl instanceof HTMLElement && activeEl.id === 'essay-input') {
+      activeEl.blur();
+    }
+  });
+
+  gameEvents.on('encounterEnded', ({ entityId, outcome }) => {
+    if (outcome === 'resisted') {
+      statusLine.textContent = `You broke free from the ${entityId}! Cooldown started.`;
+    }
+  });
+
+  gameEvents.on('gameOver', ({ cause }) => {
+    isGameOver = true;
+    statusLine.textContent = `Game Over (${cause}).`;
+    hospitalView.show(cause);
+    hud.render();
+    renderWorld();
+  });
 
   const performInteract = (): void => {
     const loc = state.player.location;
@@ -190,6 +277,7 @@ function mount(): void {
 
   attachInputHandler(keybinds, {
     onMoveDirection(direction) {
+      if (isGameOver) return;
       const target = resolveAdjacentByDirection(state.player.location, direction);
       if (!target) {
         statusLine.textContent = `No path ${direction} from ${graph.getSection(state.player.location).label}.`;
@@ -199,7 +287,6 @@ function mount(): void {
       if (!res.ok) {
         statusLine.textContent = `Cannot move: ${res.reason}.`;
       } else {
-        // D9: Leaving dorm closes essay screen immediately while preserving progress
         if (target !== 'dorm') {
           essayScreen.syncPlayerSection(target);
         }
@@ -207,37 +294,35 @@ function mount(): void {
       }
     },
     onSetRunning(running) {
+      if (isGameOver || quickTime.isActive()) return;
       setRunning(state, running);
     },
     onToggleCrouch() {
+      if (isGameOver) return;
       const crouching = toggleCrouching(state);
       statusLine.textContent = crouching ? 'Crouching (0.5x speed).' : 'Standing (1.0x speed).';
     },
     onInteract() {
+      if (isGameOver) return;
       performInteract();
     },
     onToggleWindow() {
+      if (isGameOver) return;
       performToggleWindow();
     },
     isEssayTypingFocused() {
       const activeEl = document.activeElement;
       return Boolean(activeEl && activeEl.id === 'essay-input');
     },
+    isQuickTimeActive() {
+      return quickTime.isActive();
+    },
+    onQuickTimePress() {
+      quickTime.press();
+    },
   });
 
   // Top action toolbar
-  const restartForMode = (mode: GameMode, night: NightNumber = state.night): void => {
-    state.mode = mode;
-    startNight(state, night, config);
-    clock.reset();
-    rng = createRng(RUN_SEED);
-    essayState = createEssayState(mode, createRng(RUN_SEED), config);
-    essayScreen.openInSection(state.player.location);
-    essayScreen.render(essayState);
-    hud.render();
-    worldCanvas.render(state);
-  };
-
   for (const mode of ['single', 'double', 'triple'] as const) {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -255,7 +340,7 @@ function mount(): void {
   nextNightBtn.addEventListener('click', () => {
     const nextNight = ((state.night % config.tuning.time.totalNights) + 1) as NightNumber;
     restartForMode(state.mode, nextNight);
-    statusLine.textContent = `Advanced to Night ${nextNight}. Lights budget and sanity reset.`;
+    statusLine.textContent = `Advanced to Night ${nextNight}. Lights budget, bed state, and sanity reset.`;
   });
   controlsBar.appendChild(nextNightBtn);
 
@@ -263,6 +348,7 @@ function mount(): void {
   openEssayBtn.type = 'button';
   openEssayBtn.textContent = 'Open / Focus Essay';
   openEssayBtn.addEventListener('click', () => {
+    if (quickTime.isActive() || isGameOver) return;
     const opened = essayScreen.openInSection(state.player.location);
     if (!opened) {
       statusLine.textContent = 'You can only work on your essay inside the Dorm Room.';
@@ -276,6 +362,7 @@ function mount(): void {
   toggleDoorBtn.type = 'button';
   toggleDoorBtn.textContent = 'Toggle Suite Door';
   toggleDoorBtn.addEventListener('click', () => {
+    if (quickTime.isActive() || isGameOver) return;
     toggleSuiteDoor(state, gameEvents);
   });
   controlsBar.appendChild(toggleDoorBtn);
@@ -369,6 +456,7 @@ function mount(): void {
   shopToggleBtn.type = 'button';
   shopToggleBtn.textContent = 'Toggle Shop';
   shopToggleBtn.addEventListener('click', () => {
+    if (quickTime.isActive() || isGameOver) return;
     const nextOpen = !shop.isOpen();
     shop.setOpen(nextOpen);
     if (!nextOpen && state.player.location === 'dorm') {
@@ -382,6 +470,8 @@ function mount(): void {
   let lastRollMinute = 0;
 
   loop.onHour((event) => {
+    if (isGameOver) return;
+    scheduler.handleHourBoundary(event);
     if (event.hour === 3) {
       handleRoommateSleepHour(state, gameEvents);
     }
@@ -396,8 +486,15 @@ function mount(): void {
       config.tuning.time.realSecondsPerInGameMinute
     );
 
-    if (!shop.isOpen() && !clock.isNightComplete()) {
-      applyDrain(state, deltaGameMinutes, false, config, gameEvents);
+    if (!shop.isOpen() && !clock.isNightComplete() && !isGameOver) {
+      quickTime.tick(deltaRealSeconds);
+      applyDrain(
+        state,
+        deltaGameMinutes,
+        encounterManager.hasActiveEncounter(),
+        config,
+        gameEvents
+      );
       drainLightsBudget(state, deltaRealSeconds, gameEvents);
       updateMovement(state, deltaRealSeconds, gameEvents);
       updateRoommates(state, deltaRealSeconds, gameEvents);
@@ -410,19 +507,19 @@ function mount(): void {
       }
     }
 
-    if (clock.isNightComplete()) {
+    if (clock.isNightComplete() && !isGameOver) {
       essayState = finishEssay(essayState, gameEvents, config);
     }
   });
 
   loop.onRender(() => {
     hud.render();
-    worldCanvas.render(state);
+    renderWorld();
     essayScreen.render(essayState);
   });
 
   hud.render();
-  worldCanvas.render(state);
+  renderWorld();
   loop.start();
 }
 

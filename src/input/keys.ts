@@ -6,7 +6,8 @@ export type InputAction =
   | 'run'
   | 'crouch'
   | 'interact'
-  | 'toggleWindow';
+  | 'toggleWindow'
+  | 'quickTimePress';
 
 export type KeyBindings = Record<InputAction, string>;
 
@@ -19,6 +20,7 @@ export const DEFAULT_KEY_BINDINGS: Readonly<KeyBindings> = {
   crouch: 'KeyC',
   interact: 'KeyE',
   toggleWindow: 'KeyF',
+  quickTimePress: 'KeyE',
 };
 
 const STORAGE_KEY = 'quiet-hours:keybinds:v1';
@@ -57,11 +59,21 @@ export interface KeybindStore {
   getBindings(): KeyBindings;
   getKeyFor(action: InputAction): string;
   getActionForCode(code: string): InputAction | null;
-  rebind(action: InputAction, newCode: string): { ok: true } | { ok: false; reason: 'duplicate' | 'reserved' };
+  rebind(
+    action: InputAction,
+    newCode: string
+  ): { ok: true } | { ok: false; reason: 'duplicate' | 'reserved' };
   reset(): void;
 }
 
 const RESERVED_CODES = new Set(['Escape', 'Tab', 'Enter', 'Space']);
+
+function allowedToShareKey(a: InputAction, b: InputAction): boolean {
+  return (
+    (a === 'quickTimePress' && b === 'interact') ||
+    (a === 'interact' && b === 'quickTimePress')
+  );
+}
 
 export function createKeybindStore(
   initial: Partial<KeyBindings> = {},
@@ -114,9 +126,13 @@ export function createKeybindStore(
     getActionForCode(code: string): InputAction | null {
       const normalized = normalizeKeyCode(code);
       for (const action of Object.keys(bindings) as InputAction[]) {
+        if (action === 'quickTimePress') continue;
         if (bindings[action] === normalized) {
           return action;
         }
+      }
+      if (bindings.quickTimePress === normalized) {
+        return 'quickTimePress';
       }
       return null;
     },
@@ -126,8 +142,15 @@ export function createKeybindStore(
       if (RESERVED_CODES.has(normalized)) {
         return { ok: false, reason: 'reserved' };
       }
-      for (const [existingAction, existingCode] of Object.entries(bindings) as [InputAction, string][]) {
-        if (existingAction !== action && existingCode === normalized) {
+      for (const [existingAction, existingCode] of Object.entries(bindings) as [
+        InputAction,
+        string,
+      ][]) {
+        if (
+          existingAction !== action &&
+          !allowedToShareKey(action, existingAction) &&
+          existingCode === normalized
+        ) {
           return { ok: false, reason: 'duplicate' };
         }
       }

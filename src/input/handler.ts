@@ -1,5 +1,5 @@
 import type { SectionId } from '../world/map';
-import type { KeybindStore } from './keys';
+import { normalizeKeyCode, type KeybindStore } from './keys';
 
 export type Direction = 'up' | 'down' | 'left' | 'right';
 
@@ -10,6 +10,8 @@ export interface InputActionCallbacks {
   onInteract(): void;
   onToggleWindow(): void;
   isEssayTypingFocused(): boolean;
+  isQuickTimeActive?(): boolean;
+  onQuickTimePress?(): void;
 }
 
 /**
@@ -55,12 +57,24 @@ export function attachInputHandler(
     const event = rawEvent as KeyboardEvent;
     if (event.repeat) return;
 
+    const code = normalizeKeyCode(event.code || event.key);
+
+    // D1 & D2: While a quick-time event is active, route quickTimePress exclusively to the QTE
+    // (blocking essay typing, movement, and Milestone 4 light/door/window actions).
+    if (callbacks.isQuickTimeActive?.()) {
+      event.preventDefault();
+      if (code === keybinds.getKeyFor('quickTimePress')) {
+        callbacks.onQuickTimePress?.();
+      }
+      return;
+    }
+
     // Do not intercept letter/modifier keys while the player is actively typing in the essay box
     if (callbacks.isEssayTypingFocused()) {
       return;
     }
 
-    const action = keybinds.getActionForCode(event.code || event.key);
+    const action = keybinds.getActionForCode(code);
     if (!action) return;
 
     switch (action) {
@@ -94,6 +108,8 @@ export function attachInputHandler(
       case 'toggleWindow':
         event.preventDefault();
         callbacks.onToggleWindow();
+        break;
+      case 'quickTimePress':
         break;
     }
   };

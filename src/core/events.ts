@@ -9,6 +9,11 @@ export type SuiteDoorState = 'closed' | 'open' | 'unlocked';
 export type WindowId = 'dorm' | 'commonRoom';
 export type WindowState = 'open' | 'locked' | 'unraveling';
 
+export type EntityId = 'bed' | 'stalker' | 'reaper' | 'knocker';
+export type EncounterOutcome = 'resisted' | 'failed' | 'dismissed';
+export type QuickTimeOutcome = 'succeeded' | 'failed';
+export type GameOverCause = 'bed' | 'stalker' | 'reaper' | 'knocker' | 'ra' | 'scream' | 'essay';
+
 export interface GameEventMap {
   // Milestone 2: Essay
   essayMistype: {
@@ -118,6 +123,43 @@ export interface GameEventMap {
     window: WindowId;
     previous: WindowState;
     current: WindowState;
+  };
+
+  // Milestone 5: Bed, Entities, Encounters, Quick-Time Events
+  entitySpawned: {
+    entityId: EntityId;
+    section: SectionId;
+    inGameMinute: number;
+  };
+  encounterStarted: {
+    entityId: EntityId;
+    inGameMinute: number;
+  };
+  encounterEnded: {
+    entityId: EntityId;
+    outcome: EncounterOutcome;
+    inGameMinute: number;
+  };
+  quickTimeStarted: {
+    entityId: EntityId;
+    pressesRequired: number;
+    windowRealSeconds: number;
+  };
+  quickTimePressed: {
+    entityId: EntityId;
+    presses: number;
+    pressesRequired: number;
+  };
+  quickTimeEnded: {
+    entityId: EntityId;
+    result: QuickTimeOutcome;
+    presses: number;
+    pressesRequired: number;
+  };
+  gameOver: {
+    cause: GameOverCause;
+    night: number;
+    inGameMinute: number;
   };
 }
 

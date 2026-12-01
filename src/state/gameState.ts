@@ -1,8 +1,15 @@
 import { config as defaultConfig, type GameConfig, type GameMode } from '../core/config';
 import type { SuiteDoorState, WindowState } from '../core/events';
 import type { SectionId } from '../world/map';
-import { createNightState, type NightState } from './nightState';
+import {
+  createNightState,
+  type BedLifecycleState,
+  type BedState,
+  type EncounterState,
+  type NightState,
+} from './nightState';
 
+export type { BedLifecycleState, BedState, EncounterState };
 export type NightNumber = 1 | 2 | 3 | 4 | 5;
 
 export interface PlayerInventory {
@@ -136,7 +143,7 @@ export function createGameState(
 
 /**
  * Transitions to the specified night and resets per-night values.
- * This is the sole place sanity and lightsOnRealSecondsLeft reset to full.
+ * Sole place where sanity, lightsOnRealSecondsLeft, bed state/cooldown, and active encounter reset.
  * Persistent values (credits, ramenEaten, inventory, screamsLeft, raRefusals) are preserved.
  */
 export function startNight(
