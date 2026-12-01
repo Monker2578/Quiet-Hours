@@ -151,6 +151,60 @@ export function createPlaceholderWorldSkin(): WorldSkin {
         ctx.fillText('BED!', bx + 9, by + 15);
       }
 
+      // 5b. Draw Reaper Placeholder when active or in alarm
+      const reaperState = state.nightState.reaper;
+      if (reaperState.state !== 'idle' && reaperState.section !== null) {
+        const reaperSec = byId.get(reaperState.section);
+        if (reaperSec) {
+          const rx = reaperSec.layout.x + 10;
+          const ry = reaperSec.layout.y + reaperSec.layout.height - 32;
+          ctx.fillStyle = reaperState.state === 'alarm' ? '#d63031' : '#6c5ce7';
+          ctx.fillRect(rx, ry, 58, 22);
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(rx, ry, 58, 22);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 10px monospace';
+          ctx.fillText(
+            reaperState.state === 'alarm' ? 'REAPER!' : 'Reaper',
+            rx + 6,
+            ry + 14
+          );
+        }
+      }
+
+      // 5c. Draw RA Visit Badge in North Hallway when active
+      if (state.nightState.ra.activeVisit) {
+        const raSec = byId.get('north-hallway');
+        if (raSec) {
+          const ax = raSec.layout.x + raSec.layout.width - 74;
+          const ay = raSec.layout.y + 14;
+          ctx.fillStyle = state.nightState.ra.isReal ? '#0984e3' : '#e17055';
+          ctx.fillRect(ax, ay, 64, 22);
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(ax, ay, 64, 22);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 10px monospace';
+          ctx.fillText(
+            state.nightState.ra.isReal ? 'RA (Real)' : 'RA (Fake)',
+            ax + 5,
+            ay + 14
+          );
+        }
+      }
+
+      // 5d. Draw Footstep Indicators
+      for (const cue of state.nightState.footsteps) {
+        const cueSec = byId.get(cue.section);
+        if (!cueSec) continue;
+        const fx = cueSec.layout.x + cueSec.layout.width / 2 - 22;
+        const fy = cueSec.layout.y + cueSec.layout.height - 20;
+        ctx.fillStyle = 'rgba(255, 234, 167, 0.9)';
+        ctx.font = 'bold 10px monospace';
+        ctx.fillText(`*${cue.source}*`, fx, fy);
+      }
+
       // 6. Draw Roommates
       state.roommates.forEach((rm, index) => {
         const sec = byId.get(rm.location);

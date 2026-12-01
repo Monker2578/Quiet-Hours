@@ -12,6 +12,8 @@ export interface InputActionCallbacks {
   isEssayTypingFocused(): boolean;
   isQuickTimeActive?(): boolean;
   onQuickTimePress?(): void;
+  onAcceptRaVisit?(): void;
+  onRefuseRaVisit?(): void;
 }
 
 /**
@@ -108,6 +110,14 @@ export function attachInputHandler(
       case 'toggleWindow':
         event.preventDefault();
         callbacks.onToggleWindow();
+        break;
+      case 'acceptRaVisit':
+        event.preventDefault();
+        callbacks.onAcceptRaVisit?.();
+        break;
+      case 'refuseRaVisit':
+        event.preventDefault();
+        callbacks.onRefuseRaVisit?.();
         break;
       case 'quickTimePress':
         break;
