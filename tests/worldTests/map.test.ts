@@ -11,6 +11,8 @@ describe('section graph (map.ts)', () => {
       'south-hallway',
       'common-room',
       'kitchen',
+      'bathroom',
+      'balcony',
     ]);
 
     expect(graph.shortestPath('dorm', 'kitchen')).toEqual([
@@ -31,8 +33,8 @@ describe('section graph (map.ts)', () => {
 
   it('rejects unknown section IDs on queries', () => {
     const graph = buildSectionGraph(config);
-    expect(() => graph.getSection('balcony')).toThrowError(/Unknown section id/);
-    expect(() => graph.neighbors('bathroom')).toThrowError(/Unknown section id/);
+    expect(() => graph.getSection('rooftop')).toThrowError(/Unknown section id/);
+    expect(() => graph.neighbors('basement')).toThrowError(/Unknown section id/);
     expect(() => graph.shortestPath('dorm', 'attic')).toThrowError(/Unknown section id/);
   });
 
