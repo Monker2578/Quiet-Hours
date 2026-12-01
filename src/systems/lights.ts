@@ -1,5 +1,13 @@
 import { gameEvents, type EventBus } from '../core/events';
 import type { GameState } from '../state/gameState';
+import type { SectionId } from '../world/map';
+
+export function isRoomLit(state: Readonly<GameState>, sectionId: SectionId): boolean {
+  if (sectionId === 'common-room' && state.mode === 'triple') {
+    return state.roommates.some((rm) => rm.location === 'common-room');
+  }
+  return state.lights;
+}
 
 export function lightsOn(state: GameState): boolean {
   return state.lights;

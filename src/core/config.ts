@@ -145,6 +145,7 @@ export interface TuningConfig {
     knocker: {
       startNight: number;
       enterStartNight: number;
+      night1AllowedWindowSections: string[];
       spawnCheckIntervalInGameHours: number;
       spawnChanceBasePercent: number;
       warningPhaseRealSeconds: number;
@@ -848,6 +849,7 @@ export function validateTuning(raw: unknown): TuningConfig {
     [
       'startNight',
       'enterStartNight',
+      'night1AllowedWindowSections',
       'spawnCheckIntervalInGameHours',
       'spawnChanceBasePercent',
       'warningPhaseRealSeconds',
@@ -859,6 +861,16 @@ export function validateTuning(raw: unknown): TuningConfig {
   );
   assertNumber(knocker, 'startNight', 'tuning.entities.knocker', 'positiveInt');
   assertNumber(knocker, 'enterStartNight', 'tuning.entities.knocker', 'positiveInt');
+  const night1AllowedWindowSections = knocker.night1AllowedWindowSections;
+  if (
+    !Array.isArray(night1AllowedWindowSections) ||
+    night1AllowedWindowSections.length === 0 ||
+    night1AllowedWindowSections.some((s) => typeof s !== 'string' || s.trim().length === 0)
+  ) {
+    throw new Error(
+      'Config validation failed: "tuning.entities.knocker.night1AllowedWindowSections" must be a non-empty array of non-empty strings.'
+    );
+  }
   assertNumber(knocker, 'spawnCheckIntervalInGameHours', 'tuning.entities.knocker', 'positive');
   assertNumber(knocker, 'spawnChanceBasePercent', 'tuning.entities.knocker', 'percent');
   assertNumber(knocker, 'warningPhaseRealSeconds', 'tuning.entities.knocker', 'positive');
@@ -1146,6 +1158,14 @@ export function loadConfig(raw: {
     throw new Error(
       `Config validation failed: "tuning.entities.bed.section" ("${tuning.entities.bed.section}") does not match any section id.`
     );
+  }
+
+  for (const sectionId of tuning.entities.knocker.night1AllowedWindowSections) {
+    if (!sections.sections.some((s) => s.id === sectionId)) {
+      throw new Error(
+        `Config validation failed: "tuning.entities.knocker.night1AllowedWindowSections" contains unknown section id "${sectionId}".`
+      );
+    }
   }
 
   return { tuning, sections, text };

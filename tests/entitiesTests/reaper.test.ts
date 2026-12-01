@@ -26,10 +26,10 @@ describe('reaper entity', () => {
     const encounterManager = createEncounterManager(state, config, events);
     const reaper = createReaperController({ encounterManager, cfg: config, events, rng: createRng(1) });
 
-    state.night = 2;
+    state.night = 0 as never;
     expect(reaper.canSpawn(state, 60)).toBe(false);
 
-    state.night = 3;
+    state.night = 1;
     expect(reaper.canSpawn(state, 60)).toBe(true);
   });
 

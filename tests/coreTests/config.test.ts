@@ -21,9 +21,9 @@ describe('config loader and validator', () => {
     expect(config.tuning.entities.bed).toEqual({
       startNight: 1,
       section: 'dorm',
-      checkTimesInGameMinutes: [60, 180, 300, 420],
+      checkTimesInGameMinutes: [60, 120, 180, 240, 300, 360, 420],
       spawnChancePercent: 50,
-      cooldownInGameMinutes: 120,
+      cooldownInGameMinutes: 60,
       quickTime: {
         pressesRequired: 8,
         windowRealSeconds: 3,

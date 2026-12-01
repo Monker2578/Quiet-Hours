@@ -28,7 +28,8 @@ export function mountShopScreen(
   state: GameState,
   cfg: GameConfig = defaultConfig,
   bus: EventBus = gameEvents,
-  onStateMutated?: () => void
+  onStateMutated?: () => void,
+  onConfirmPurchase?: () => void
 ): ShopScreen {
   let open = false;
   let statusMessage = '';
@@ -103,7 +104,12 @@ export function mountShopScreen(
 
       const buyBtn = document.createElement('button');
       buyBtn.type = 'button';
+      buyBtn.className = 'qh-btn';
       buyBtn.textContent = `Buy (${price})`;
+      buyBtn.style.padding = '0.45rem 1rem';
+      buyBtn.style.background = '#1e293b';
+      buyBtn.style.color = '#ffffff';
+      buyBtn.style.cursor = 'pointer';
       buyBtn.disabled = disabledReason.length > 0;
       buyBtn.addEventListener('click', () => {
         const result = purchase(state, entry.id, 1, cfg, bus);
@@ -121,6 +127,24 @@ export function mountShopScreen(
       list.appendChild(row);
     }
   };
+
+  const confirmBtn = document.createElement('button');
+  confirmBtn.id = 'shop-confirm-btn';
+  confirmBtn.type = 'button';
+  confirmBtn.className = 'qh-btn';
+  confirmBtn.textContent = 'CONFIRM PURCHASE';
+  confirmBtn.style.marginTop = '1.25rem';
+  confirmBtn.style.padding = '0.8rem 2rem';
+  confirmBtn.style.background = 'linear-gradient(135deg, #15803d 0%, #090d16 100%)';
+  confirmBtn.style.color = '#ffffff';
+  confirmBtn.style.fontSize = '1.05rem';
+  confirmBtn.style.cursor = 'pointer';
+  confirmBtn.addEventListener('click', () => {
+    open = false;
+    render();
+    onConfirmPurchase?.();
+  });
+  wrapper.appendChild(confirmBtn);
 
   const unsubCredits = bus.on('creditsChanged', () => render());
   const unsubConsumed = bus.on('itemConsumed', () => render());

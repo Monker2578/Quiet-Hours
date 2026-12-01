@@ -19,15 +19,15 @@ describe('Window Knocker Entity (G7-4)', () => {
       rng: createRng(7),
     });
 
-    state.night = 2;
+    state.night = 0 as never;
     expect(knocker.canSpawn(state, 60)).toBe(false);
     expect(knocker.spawnCheck(state, 60)).toBe(false);
 
-    state.night = 3;
+    state.night = 1;
     expect(knocker.canSpawn(state, 60)).toBe(true);
     expect(knocker.spawnCheck(state, 60)).toBe(true);
     expect(state.nightState.knocker.state).toBe('knocking');
-    expect(['dorm', 'common-room']).toContain(state.nightState.knocker.windowSection);
+    expect(state.nightState.knocker.windowSection).toBe('dorm');
   });
 
   it('escalates knocking -> unraveling -> gameOver (cause: knocker) when window stays open', () => {
@@ -108,5 +108,50 @@ describe('Window Knocker Entity (G7-4)', () => {
     knocker.onRoommateContact(state, events, 62);
     expect(state.nightState.knocker.state).toBe('idle');
     expect(state.nightState.knocker.windowSection).toBeNull();
+  });
+
+  it('restricts Night 1 to dorm window only and can open it, while Night 2+ allows both dorm and common-room', () => {
+    const events = createEventBus();
+
+    // Night 1: across many seeds, only 'dorm' is ever selected, and it can enter/unravel
+    for (let seed = 1; seed <= 20; seed += 1) {
+      const state = createGameState('single', config);
+      state.night = 1;
+      const encounterManager = createEncounterManager(state, config, events);
+      const knocker = createKnockerController({
+        encounterManager,
+        cfg: config,
+        events,
+        rng: createRng(seed),
+      });
+
+      expect(knocker.spawnCheck(state, 60)).toBe(true);
+      expect(state.nightState.knocker.windowSection).toBe('dorm');
+
+      // Open dorm window and advance past warning phase -> enters unraveling on dorm window
+      setWindowState(state, 'dorm', 'open', events);
+      knocker.tick(state, config.tuning.entities.knocker.warningPhaseRealSeconds, 61);
+      expect(state.nightState.knocker.state).toBe('unraveling');
+      expect(state.windows.dorm).toBe('unraveling');
+    }
+
+    // Night 2+: both 'dorm' and 'common-room' are eligible
+    const seenSections = new Set<string | null>();
+    for (let seed = 1; seed <= 20; seed += 1) {
+      const state = createGameState('single', config);
+      state.night = 2;
+      const encounterManager = createEncounterManager(state, config, events);
+      const knocker = createKnockerController({
+        encounterManager,
+        cfg: config,
+        events,
+        rng: createRng(seed),
+      });
+
+      expect(knocker.spawnCheck(state, 60)).toBe(true);
+      seenSections.add(state.nightState.knocker.windowSection);
+    }
+    expect(seenSections.has('dorm')).toBe(true);
+    expect(seenSections.has('common-room')).toBe(true);
   });
 });

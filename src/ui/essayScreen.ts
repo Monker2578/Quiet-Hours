@@ -16,6 +16,7 @@ export interface EssayScreen {
   /** Closes the essay screen while preserving typed progress if the player leaves 'dorm' (D9). */
   syncPlayerSection(sectionId: string): void;
   setBlurLevel(blurLevel: number): void;
+  setDangerTint(active: boolean): void;
   focusInput(): void;
   destroy(): void;
 }
@@ -26,15 +27,56 @@ export function createEssayScreen(
   callbacks: EssayScreenCallbacks,
   cfg: GameConfig = defaultConfig
 ): EssayScreen {
-  let active = true;
+  let active = false;
   let latestState: EssayState | null = null;
 
   const wrapper = document.createElement('section');
   wrapper.id = 'essay-screen';
-  wrapper.style.border = '1px solid #444';
-  wrapper.style.padding = '1rem';
-  wrapper.style.marginTop = '1rem';
+  wrapper.style.position = 'fixed';
+  wrapper.style.inset = '0';
+  wrapper.style.display = 'none';
+  wrapper.style.alignItems = 'center';
+  wrapper.style.justifyContent = 'center';
+  wrapper.style.background = 'rgba(6, 9, 15, 0.72)';
+  wrapper.style.zIndex = '50';
   wrapper.style.fontFamily = 'monospace';
+
+  const modal = document.createElement('div');
+  modal.style.width = 'min(680px, calc(100vw - 32px))';
+  modal.style.background = '#0f172a';
+  modal.style.color = '#e2e8f0';
+  modal.style.border = '3px solid #475569';
+  modal.style.borderRadius = '12px';
+  modal.style.padding = '1rem';
+  modal.style.boxShadow = '0 20px 50px rgba(0, 0, 0, 0.75)';
+
+  const bezelRow = document.createElement('div');
+  bezelRow.style.display = 'flex';
+  bezelRow.style.justifyContent = 'space-between';
+  bezelRow.style.alignItems = 'center';
+  bezelRow.style.borderBottom = '1px solid #334155';
+  bezelRow.style.paddingBottom = '0.5rem';
+  bezelRow.style.marginBottom = '0.75rem';
+
+  const terminalTitle = document.createElement('span');
+  terminalTitle.textContent = 'QUOTA_TERMINAL.EXE // DORM LAPTOP';
+  terminalTitle.style.color = '#38bdf8';
+  terminalTitle.style.fontWeight = 'bold';
+  terminalTitle.style.fontSize = '0.9rem';
+
+  const closeBtn = document.createElement('button');
+  closeBtn.id = 'essay-close-btn';
+  closeBtn.type = 'button';
+  closeBtn.textContent = '[ESC] CLOSE';
+  closeBtn.style.background = '#1e293b';
+  closeBtn.style.color = '#e2e8f0';
+  closeBtn.style.border = '1px solid #475569';
+  closeBtn.style.borderRadius = '4px';
+  closeBtn.style.padding = '0.2rem 0.5rem';
+  closeBtn.style.fontFamily = 'monospace';
+  closeBtn.style.cursor = 'pointer';
+
+  bezelRow.append(terminalTitle, closeBtn);
 
   const headerRow = document.createElement('div');
   headerRow.style.display = 'flex';
@@ -99,12 +141,21 @@ export function createEssayScreen(
   skipButton.style.fontFamily = 'monospace';
 
   controlsRow.append(input, skipButton);
-  wrapper.append(headerRow, hintBar, textContainer, controlsRow);
+  modal.append(bezelRow, headerRow, hintBar, textContainer, controlsRow);
+  wrapper.appendChild(modal);
   host.appendChild(wrapper);
+
+  closeBtn.addEventListener('click', () => {
+    active = false;
+    wrapper.style.display = 'none';
+    input.blur();
+  });
 
   const handleKeyDown = (event: KeyboardEvent): void => {
     if (event.key === 'Escape') {
       event.preventDefault();
+      active = false;
+      wrapper.style.display = 'none';
       input.blur();
       return;
     }
@@ -133,7 +184,14 @@ export function createEssayScreen(
     }
   };
 
+  const handleInput = (): void => {
+    if (latestState) {
+      render(latestState);
+    }
+  };
+
   input.addEventListener('keydown', handleKeyDown);
+  input.addEventListener('input', handleInput);
   skipButton.addEventListener('click', handleSkipClick);
 
   const render = (state: EssayState): void => {
@@ -165,23 +223,37 @@ export function createEssayScreen(
 
     for (let i = 0; i < words.length; i += 1) {
       const span = document.createElement('span');
-      span.textContent = words[i];
       const outcome = outcomes[i];
-
       if (outcome === 'correct') {
-        span.style.color = '#2e7d32';
+        span.textContent = words[i];
+        span.style.color = '#22c55e';
       } else if (outcome === 'mistake') {
-        span.style.color = '#c62828';
+        span.textContent = words[i];
+        span.style.color = '#ef4444';
         span.style.textDecoration = 'underline';
       } else if (outcome === 'skipped') {
         // TODO(refine): Design spec leaves visual styling of skipped sentences open; rendered greyed out.
+        span.textContent = words[i];
         span.style.color = '#888888';
         span.style.fontStyle = 'italic';
       } else if (i === state.wordsDone && !state.finished) {
         span.style.backgroundColor = '#fff59d';
-        span.style.color = '#111111';
         span.style.fontWeight = 'bold';
         span.style.padding = '0 2px';
+        const typed = input.value;
+        for (let c = 0; c < words[i].length; c += 1) {
+          const charSpan = document.createElement('span');
+          charSpan.textContent = words[i][c];
+          if (c < typed.length) {
+            charSpan.style.color = '#0284c7';
+            charSpan.style.textDecoration = 'underline';
+          } else {
+            charSpan.style.color = '#111111';
+          }
+          span.appendChild(charSpan);
+        }
+      } else {
+        span.textContent = words[i];
       }
 
       fragment.appendChild(span);
@@ -198,7 +270,7 @@ export function createEssayScreen(
 
     setActive(nextActive: boolean): void {
       active = nextActive;
-      wrapper.style.display = active ? 'block' : 'none';
+      wrapper.style.display = active ? 'flex' : 'none';
       input.disabled = !active || Boolean(latestState?.finished);
       if (!active) {
         input.blur();
@@ -214,7 +286,7 @@ export function createEssayScreen(
         return false;
       }
       active = true;
-      wrapper.style.display = 'block';
+      wrapper.style.display = 'flex';
       input.disabled = Boolean(latestState?.finished);
       if (!input.disabled) {
         input.focus();
@@ -237,6 +309,11 @@ export function createEssayScreen(
       textContainer.style.filter = safeBlur > 0 ? `blur(${safeBlur}px)` : 'none';
     },
 
+    setDangerTint(danger: boolean): void {
+      wrapper.style.background = danger ? 'rgba(127, 29, 29, 0.55)' : '';
+      wrapper.style.boxShadow = danger ? 'inset 0 0 120px rgba(0, 0, 0, 0.85)' : '';
+    },
+
     focusInput(): void {
       if (active && !input.disabled) {
         input.focus();
@@ -245,6 +322,7 @@ export function createEssayScreen(
 
     destroy(): void {
       input.removeEventListener('keydown', handleKeyDown);
+      input.removeEventListener('input', handleInput);
       skipButton.removeEventListener('click', handleSkipClick);
       wrapper.remove();
     },
