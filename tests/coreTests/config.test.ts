@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import rawTuning from '../../config/tuning.json';
 import rawSections from '../../config/sections.json';
 import rawText from '../../config/text.json';
+import rawTuning from '../../config/tuning.json';
 import { config, loadConfig } from '../../src/core/config';
+import { createGameState, startNight } from '../../src/state/gameState';
 
 function cloneDefaults() {
   return {
@@ -17,6 +18,17 @@ describe('config loader and validator', () => {
     expect(config.tuning.time.realSecondsPerInGameMinute).toBe(5);
     expect(config.sections.sections.length).toBeGreaterThan(0);
     expect(config.text.endings.hospital.bed).toContain('sheets pulling you down');
+    expect(config.tuning.entities.bed).toEqual({
+      startNight: 1,
+      section: 'dorm',
+      checkTimesInGameMinutes: [60, 180, 300, 420],
+      spawnChancePercent: 50,
+      cooldownInGameMinutes: 120,
+      quickTime: {
+        pressesRequired: 8,
+        windowRealSeconds: 3,
+      },
+    });
   });
 
   it('fails with a clear message when a required key is missing', () => {
@@ -74,5 +86,62 @@ describe('config loader and validator', () => {
     sample.sections.sections[0].adjacent = [];
 
     expect(() => loadConfig(sample)).toThrowError(/asymmetric adjacency/);
+  });
+
+  it('validates entities.bed keys, ranges, and section references', () => {
+    const missingCooldown = cloneDefaults();
+    delete (missingCooldown.tuning.entities.bed as Record<string, unknown>).cooldownInGameMinutes;
+    expect(() => loadConfig(missingCooldown)).toThrowError(
+      /tuning\.entities\.bed\.cooldownInGameMinutes/
+    );
+
+    const badPresses = cloneDefaults();
+    badPresses.tuning.entities.bed.quickTime.pressesRequired = 0;
+    expect(() => loadConfig(badPresses)).toThrowError(
+      /tuning\.entities\.bed\.quickTime\.pressesRequired/
+    );
+
+    const badChance = cloneDefaults();
+    badChance.tuning.entities.bed.spawnChancePercent = 105;
+    expect(() => loadConfig(badChance)).toThrowError(/tuning\.entities\.bed\.spawnChancePercent/);
+
+    const badSection = cloneDefaults();
+    badSection.tuning.entities.bed.section = 'nonexistent-room';
+    expect(() => loadConfig(badSection)).toThrowError(/tuning\.entities\.bed\.section/);
+  });
+});
+
+describe('G5-3 bed and encounter state lifecycle', () => {
+  it('initializes fresh game state with bed idle, null cooldown, and null activeEntity', () => {
+    const state = createGameState('single', config);
+    expect(state.nightState.bed).toEqual({
+      state: 'idle',
+      cooldownUntilInGameMinute: null,
+    });
+    expect(state.nightState.encounter).toEqual({
+      activeEntity: null,
+    });
+  });
+
+  it('resets bed state, cooldown, and active encounter on startNight', () => {
+    const state = createGameState('single', config);
+    state.nightState.bed = {
+      state: 'resolved',
+      cooldownUntilInGameMinute: 460,
+    };
+    state.nightState.encounter = {
+      activeEntity: 'bed',
+    };
+
+    startNight(state, 2, config);
+
+    expect(state.night).toBe(2);
+    expect(state.nightState.bed).toEqual({
+      state: 'idle',
+      cooldownUntilInGameMinute: null,
+    });
+    expect(state.nightState.encounter).toEqual({
+      activeEntity: null,
+    });
   });
 });
