@@ -31,9 +31,11 @@ import { drainLightsBudget, toggleLights } from './systems/lights';
 import { createRaController } from './entities/ra';
 import {
   handleRoommateSleepHour,
+  resolveRoommateEntityContact,
   rollRoommateMovement,
   updateRoommates,
 } from './systems/roommates';
+import { attemptScream } from './systems/screams';
 import { applyDrain } from './systems/sanity';
 import { createScheduler } from './systems/scheduler';
 import { createEssayScreen } from './ui/essayScreen';
@@ -64,6 +66,7 @@ const ACTION_LABELS: Record<InputAction, string> = {
   quickTimePress: 'Quick-Time Resist',
   acceptRaVisit: 'Accept RA Visit',
   refuseRaVisit: 'Refuse RA Visit',
+  scream: 'Scream for Help',
 };
 
 function mount(): void {
@@ -394,6 +397,25 @@ function mount(): void {
       if (isGameOver) return;
       ra.refuseVisit(clock.getWholeInGameMinutes());
     },
+    onScream() {
+      if (isGameOver) return;
+      attemptScream({
+        state,
+        rng,
+        inGameMinute: clock.getWholeInGameMinutes(),
+        encounterManager,
+        entities: {
+          bed,
+          reaper,
+          knocker,
+          stalker,
+        },
+        quickTime,
+        cfg: config,
+        bus: gameEvents,
+      });
+      hud.render();
+    },
   });
 
   // Top action toolbar
@@ -571,7 +593,20 @@ function mount(): void {
       );
       drainLightsBudget(state, deltaRealSeconds, gameEvents);
       updateMovement(state, deltaRealSeconds, gameEvents);
-      updateRoommates(state, deltaRealSeconds, gameEvents);
+      updateRoommates(state, deltaRealSeconds, gameEvents, config);
+      resolveRoommateEntityContact(
+        state,
+        {
+          bed,
+          reaper,
+          knocker,
+          stalker,
+        },
+        encounterManager,
+        clock.getWholeInGameMinutes(),
+        gameEvents,
+        config
+      );
 
       const wholeMinute = clock.getWholeInGameMinutes();
       footsteps.tick(deltaRealSeconds);

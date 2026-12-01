@@ -71,6 +71,12 @@ export function mountHud(
   const footstepsEl = document.createElement('span');
   footstepsEl.id = 'hud-footsteps';
 
+  const screamsEl = document.createElement('span');
+  screamsEl.id = 'hud-screams';
+
+  const roommatesEl = document.createElement('span');
+  roommatesEl.id = 'hud-roommates';
+
   bar.append(
     sectionEl,
     lightsEl,
@@ -84,7 +90,9 @@ export function mountHud(
     knockerEl,
     stalkerEl,
     raEl,
-    footstepsEl
+    footstepsEl,
+    screamsEl,
+    roommatesEl
   );
   host.appendChild(bar);
 
@@ -145,6 +153,26 @@ export function mountHud(
     footstepsEl.textContent = latestStep
       ? `Steps: ${latestStep.source} @ ${latestStep.section}`
       : 'Steps: quiet';
+
+    const screamsAllowed = cfg.tuning.modes[state.mode].screamsAllowed;
+    if (!screamsAllowed) {
+      screamsEl.textContent = 'Screams: N/A (Single)';
+    } else {
+      const curveChance = cfg.tuning.screams.successCurvePercent[state.night - 1] ?? 0;
+      screamsEl.textContent = `Screams: ${state.screamsLeft}/${cfg.tuning.screams.totalBudget} (${curveChance}%)`;
+    }
+
+    if (state.roommates.length === 0) {
+      roommatesEl.textContent = 'Roommates: None';
+    } else {
+      const anyAwake = state.roommates.some((r) => r.state === 'awake');
+      const wakeLeft = Math.ceil(state.nightState.roommateWakeRemainingGameMinutes);
+      roommatesEl.textContent = anyAwake
+        ? wakeLeft > 0
+          ? `Roommates: Awake (${wakeLeft}m)`
+          : 'Roommates: Awake'
+        : 'Roommates: Asleep';
+    }
   };
 
   render();
