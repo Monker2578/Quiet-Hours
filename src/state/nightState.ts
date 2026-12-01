@@ -1,5 +1,6 @@
 import { config as defaultConfig, type GameConfig } from '../core/config';
-import type { BottleSize, EntityId } from '../core/events';
+import type { BottleSize, EntityId, FootstepSource } from '../core/events';
+import type { SectionId } from '../world/map';
 
 export type RamenStage = 'empty' | 'poured' | 'cooking' | 'ready' | 'eaten';
 
@@ -26,6 +27,28 @@ export interface EncounterState {
   activeEntity: EntityId | null;
 }
 
+export type ReaperLifecycleState = 'idle' | 'active' | 'alarm' | 'resolved';
+
+export interface ReaperState {
+  state: ReaperLifecycleState;
+  section: SectionId | null;
+  alarmRemainingRealSeconds: number;
+  cooldownUntilInGameMinute: number | null;
+}
+
+export interface RaVisitState {
+  activeVisit: boolean;
+  isReal: boolean;
+  remainingResponseRealSeconds: number;
+  resolvedThisHour: boolean;
+}
+
+export interface FootstepCue {
+  source: FootstepSource;
+  section: SectionId;
+  remainingRealSeconds: number;
+}
+
 export interface NightState {
   sanity: number;
   drainAccumulator: number;
@@ -41,6 +64,9 @@ export interface NightState {
   filter: FilterTimerState;
   bed: BedState;
   encounter: EncounterState;
+  reaper: ReaperState;
+  ra: RaVisitState;
+  footsteps: FootstepCue[];
 }
 
 export function createNightState(cfg: GameConfig = defaultConfig): NightState {
@@ -72,5 +98,18 @@ export function createNightState(cfg: GameConfig = defaultConfig): NightState {
     encounter: {
       activeEntity: null,
     },
+    reaper: {
+      state: 'idle',
+      section: null,
+      alarmRemainingRealSeconds: 0,
+      cooldownUntilInGameMinute: null,
+    },
+    ra: {
+      activeVisit: false,
+      isReal: true,
+      remainingResponseRealSeconds: 0,
+      resolvedThisHour: false,
+    },
+    footsteps: [],
   };
 }

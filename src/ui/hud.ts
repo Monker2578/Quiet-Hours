@@ -56,6 +56,15 @@ export function mountHud(
   const encounterEl = document.createElement('span');
   encounterEl.id = 'hud-encounter';
 
+  const reaperEl = document.createElement('span');
+  reaperEl.id = 'hud-reaper';
+
+  const raEl = document.createElement('span');
+  raEl.id = 'hud-ra';
+
+  const footstepsEl = document.createElement('span');
+  footstepsEl.id = 'hud-footsteps';
+
   bar.append(
     sectionEl,
     lightsEl,
@@ -64,7 +73,10 @@ export function mountHud(
     sanityEl,
     creditsEl,
     bedEl,
-    encounterEl
+    encounterEl,
+    reaperEl,
+    raEl,
+    footstepsEl
   );
   host.appendChild(bar);
 
@@ -96,6 +108,22 @@ export function mountHud(
     creditsEl.textContent = `Credits: ${state.credits}`;
     bedEl.textContent = bedLabel;
     encounterEl.textContent = encounterLabel;
+
+    const reaper = state.nightState.reaper;
+    reaperEl.textContent =
+      reaper.state === 'idle'
+        ? 'Reaper: idle'
+        : `Reaper: ${reaper.state}${reaper.section ? ` (${reaper.section})` : ''}`;
+
+    const ra = state.nightState.ra;
+    raEl.textContent = ra.activeVisit
+      ? `RA: ${ra.isReal ? 'Real' : 'Disguise'} (${Math.ceil(ra.remainingResponseRealSeconds)}s) [Y/N]`
+      : `RA refusals: ${state.raRefusals}/${cfg.tuning.ra.refusalCap}`;
+
+    const latestStep = state.nightState.footsteps[state.nightState.footsteps.length - 1];
+    footstepsEl.textContent = latestStep
+      ? `Steps: ${latestStep.source} @ ${latestStep.section}`
+      : 'Steps: quiet';
   };
 
   render();

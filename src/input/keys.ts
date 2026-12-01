@@ -7,7 +7,9 @@ export type InputAction =
   | 'crouch'
   | 'interact'
   | 'toggleWindow'
-  | 'quickTimePress';
+  | 'quickTimePress'
+  | 'acceptRaVisit'
+  | 'refuseRaVisit';
 
 export type KeyBindings = Record<InputAction, string>;
 
@@ -21,6 +23,8 @@ export const DEFAULT_KEY_BINDINGS: Readonly<KeyBindings> = {
   interact: 'KeyE',
   toggleWindow: 'KeyF',
   quickTimePress: 'KeyE',
+  acceptRaVisit: 'KeyY',
+  refuseRaVisit: 'KeyN',
 };
 
 const STORAGE_KEY = 'quiet-hours:keybinds:v1';

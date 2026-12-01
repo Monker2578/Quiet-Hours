@@ -2,13 +2,19 @@ import type { ClockBoundaryEvent } from '../core/clock';
 import { config as defaultConfig, type GameConfig } from '../core/config';
 import type { GameLoop } from '../core/loop';
 import type { BedController } from '../entities/bed';
+import type { ReaperController } from '../entities/reaper';
 import type { GameState } from '../state/gameState';
+import type { RaController } from '../entities/ra';
 
 export interface SchedulerOptions {
   state: GameState;
   bed: BedController;
+  reaper?: ReaperController;
+  ra?: RaController;
   cfg?: GameConfig;
   onBedCheck?: (inGameMinute: number, spawned: boolean) => void;
+  onReaperCheck?: (inGameMinute: number, spawned: boolean) => void;
+  onRaCheck?: (inGameMinute: number, visited: boolean) => void;
 }
 
 export interface GameScheduler {
@@ -17,7 +23,7 @@ export interface GameScheduler {
 }
 
 export function createScheduler(options: SchedulerOptions): GameScheduler {
-  const { state, bed, onBedCheck } = options;
+  const { state, bed, reaper, ra, onBedCheck, onReaperCheck, onRaCheck } = options;
   const cfg = options.cfg ?? defaultConfig;
 
   const handleHourBoundary = (event: Extract<ClockBoundaryEvent, { type: 'hour' }>): void => {
@@ -27,6 +33,16 @@ export function createScheduler(options: SchedulerOptions): GameScheduler {
     if (cfg.tuning.entities.bed.checkTimesInGameMinutes.includes(checkMinute)) {
       const spawned = bed.spawnCheck(state, checkMinute);
       onBedCheck?.(checkMinute, spawned);
+    }
+
+    if (reaper) {
+      const reaperSpawned = reaper.spawnCheck(state, checkMinute);
+      onReaperCheck?.(checkMinute, reaperSpawned);
+    }
+
+    if (ra) {
+      const raVisited = ra.hourlyCheck(checkMinute);
+      onRaCheck?.(checkMinute, raVisited);
     }
   };
 

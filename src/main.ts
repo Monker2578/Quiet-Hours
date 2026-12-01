@@ -6,6 +6,7 @@ import { createRng } from './core/rng';
 import { createEncounterManager } from './encounters/encounterManager';
 import { createQuickTimeController } from './encounters/quickTime';
 import { createBedEntity } from './entities/bed';
+import { createReaperController } from './entities/reaper';
 import { attachInputHandler, resolveAdjacentByDirection } from './input/handler';
 import {
   createKeybindStore,
@@ -23,7 +24,9 @@ import {
   submitWord,
   type EssayState,
 } from './systems/essay';
+import { createFootstepsController } from './systems/footsteps';
 import { drainLightsBudget, toggleLights } from './systems/lights';
+import { createRaController } from './entities/ra';
 import {
   handleRoommateSleepHour,
   rollRoommateMovement,
@@ -57,6 +60,8 @@ const ACTION_LABELS: Record<InputAction, string> = {
   interact: 'Interact (Lights / Door)',
   toggleWindow: 'Toggle Window',
   quickTimePress: 'Quick-Time Resist',
+  acceptRaVisit: 'Accept RA Visit',
+  refuseRaVisit: 'Refuse RA Visit',
 };
 
 function mount(): void {
@@ -114,8 +119,24 @@ function mount(): void {
 
   const encounterManager = createEncounterManager(state, config, gameEvents);
   const quickTime = createQuickTimeController(gameEvents);
+  const footsteps = createFootstepsController(state, config, gameEvents);
+  footsteps.attach(() => clock.getWholeInGameMinutes());
   let bed = createBedEntity(rng, encounterManager, quickTime, config, gameEvents);
-  let scheduler = createScheduler({ state, bed, cfg: config });
+  let reaper = createReaperController({
+    encounterManager,
+    footsteps,
+    cfg: config,
+    events: gameEvents,
+    rng,
+  });
+  let ra = createRaController({
+    state,
+    footsteps,
+    cfg: config,
+    events: gameEvents,
+    rng,
+  });
+  let scheduler = createScheduler({ state, bed, reaper, ra, cfg: config });
   let isGameOver = false;
 
   registerEconomyListeners(state, config, gameEvents);
@@ -168,7 +189,21 @@ function mount(): void {
     clock.reset();
     rng = createRng(RUN_SEED);
     bed = createBedEntity(rng, encounterManager, quickTime, config, gameEvents);
-    scheduler = createScheduler({ state, bed, cfg: config });
+    reaper = createReaperController({
+      encounterManager,
+      footsteps,
+      cfg: config,
+      events: gameEvents,
+      rng,
+    });
+    ra = createRaController({
+      state,
+      footsteps,
+      cfg: config,
+      events: gameEvents,
+      rng,
+    });
+    scheduler = createScheduler({ state, bed, reaper, ra, cfg: config });
     essayState = createEssayState(mode, createRng(RUN_SEED), config);
     essayScreen.openInSection(state.player.location);
     essayScreen.render(essayState);
@@ -319,6 +354,14 @@ function mount(): void {
     },
     onQuickTimePress() {
       quickTime.press();
+    },
+    onAcceptRaVisit() {
+      if (isGameOver) return;
+      ra.acceptVisit(clock.getWholeInGameMinutes());
+    },
+    onRefuseRaVisit() {
+      if (isGameOver) return;
+      ra.refuseVisit(clock.getWholeInGameMinutes());
     },
   });
 
@@ -500,6 +543,9 @@ function mount(): void {
       updateRoommates(state, deltaRealSeconds, gameEvents);
 
       const wholeMinute = clock.getWholeInGameMinutes();
+      footsteps.tick(deltaRealSeconds);
+      reaper.tick(state, deltaRealSeconds, wholeMinute);
+      ra.tick(deltaRealSeconds, wholeMinute);
       const rollInterval = config.tuning.roommates.moveRollIntervalInGameMinutes;
       if (wholeMinute > 0 && wholeMinute - lastRollMinute >= rollInterval) {
         lastRollMinute = wholeMinute;

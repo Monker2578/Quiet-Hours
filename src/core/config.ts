@@ -169,6 +169,13 @@ export interface TuningConfig {
     visitStartHour: number;
     knockCount: number;
     refusalCap: number;
+    responseWindowRealSeconds: number;
+    disguiseChancePercent: number;
+  };
+  footsteps: {
+    cueDurationRealSeconds: number;
+    adjacentHearingRange: number;
+    crouchSuppressesPlayerFootsteps: boolean;
   };
 }
 
@@ -434,6 +441,7 @@ export function validateTuning(raw: unknown): TuningConfig {
       'ventilation',
       'lights',
       'ra',
+      'footsteps',
     ],
     'tuning'
   );
@@ -868,13 +876,33 @@ export function validateTuning(raw: unknown): TuningConfig {
   const ra = assertObject(root.ra, 'tuning.ra');
   assertNoUnknownKeys(
     ra,
-    ['visitChancePercentPerHour', 'visitStartHour', 'knockCount', 'refusalCap'],
+    [
+      'visitChancePercentPerHour',
+      'visitStartHour',
+      'knockCount',
+      'refusalCap',
+      'responseWindowRealSeconds',
+      'disguiseChancePercent',
+    ],
     'tuning.ra'
   );
   assertNumber(ra, 'visitChancePercentPerHour', 'tuning.ra', 'percent');
   assertNumber(ra, 'visitStartHour', 'tuning.ra', 'hour');
   assertNumber(ra, 'knockCount', 'tuning.ra', 'positiveInt');
   assertNumber(ra, 'refusalCap', 'tuning.ra', 'positiveInt');
+  assertNumber(ra, 'responseWindowRealSeconds', 'tuning.ra', 'positive');
+  assertNumber(ra, 'disguiseChancePercent', 'tuning.ra', 'percent');
+
+  // footsteps
+  const footsteps = assertObject(root.footsteps, 'tuning.footsteps');
+  assertNoUnknownKeys(
+    footsteps,
+    ['cueDurationRealSeconds', 'adjacentHearingRange', 'crouchSuppressesPlayerFootsteps'],
+    'tuning.footsteps'
+  );
+  assertNumber(footsteps, 'cueDurationRealSeconds', 'tuning.footsteps', 'positive');
+  assertNumber(footsteps, 'adjacentHearingRange', 'tuning.footsteps', 'positiveInt');
+  assertBoolean(footsteps, 'crouchSuppressesPlayerFootsteps', 'tuning.footsteps');
 
   return root as unknown as TuningConfig;
 }
